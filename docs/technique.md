@@ -53,7 +53,7 @@ Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_conf
 
 **Vérifications effectuées.** En local et sur [GitHub Actions, révision `5109b00`](https://github.com/iLahrach/Exercice-1-PIOLET/actions/runs/51341566724), les 12 tests applicatifs, les 6 tests PostgreSQL et les 5 scénarios Terraform ont réussi. Les deux images ont été construites puis testées sans réseau. La validation locale utilise le fournisseur Google 6.50.0 en cache. Les plans de test simulent le fournisseur et ne créent aucune ressource.
 
-**Démonstration WhatsApp.** Messages texte et vocaux, remplacement du devis et confirmation. Ces essais réels ont eu lieu avant la séparation des dépôts. Pour les reproduire avec cette application autonome, suivre la [configuration WhatsApp](../README.md#connecter-whatsapp). La CI utilise des échanges simulés.
+**Démonstration WhatsApp.** Lors du test autonome, une note vocale demandant 7 m² de plaques standard a produit un devis de 27,60 € pour trois plaques, sans modification du stock. Le remplacement et la confirmation avaient été testés sur WhatsApp avant la séparation des dépôts et rejoués hors ligne sur la version autonome. Pour les reproduire avec cette application autonome, suivre la [configuration WhatsApp](../README.md#connecter-whatsapp). La CI utilise des échanges simulés.
 
 **Limites de la validation.** Le workflow de déploiement n’a pas été lancé. Les autorisations IAM effectives, les quotas et les échanges entre services sur GCP restent à vérifier.
 

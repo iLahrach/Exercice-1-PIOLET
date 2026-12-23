@@ -26,10 +26,10 @@ Un client peut demander un devis sur WhatsApp, préciser le format par écrit pu
 | [Intégration PostgreSQL](cloud/integration.py) | 6 tests réussis | Base temporaire, sans instance Cloud SQL |
 | [Terraform](infra/tests/architecture.tftest.hcl) | 5 scénarios réussis | Format et configuration vérifiés, plans avec fournisseur Google simulé |
 | [Docker](scripts/smoke.py) | 2 images construites et testées | Images locale et cloud, tests sans accès réseau |
-| WhatsApp réel | Testé avant la séparation des dépôts | Messages texte et vocaux, remplacement du devis et confirmation. Démonstration autonome à reconfirmer |
+| WhatsApp réel | Devis vocal vérifié sur la version autonome | 7 m² de plaques standard ont donné un devis de 27,60 € pour 3 plaques. Le parcours complet avait été testé avant la séparation. |
 | Déploiement GCP | Procédure proposée, non exécutée | Aucune ressource créée par la CI |
 
-[Exécution GitHub Actions de référence sur `5109b00`](https://github.com/iLahrach/Exercice-1-PIOLET/actions/runs/51341566724) · [Commandes de validation](docs/technique.md#recette-reproductible-sans-déploiement)
+[Historique de la CI](https://github.com/iLahrach/Exercice-1-PIOLET/actions/workflows/ci.yml) · [Commandes de validation](docs/technique.md#recette-reproductible-sans-déploiement)
 
 La CI démarre sur `push`, `pull_request`, lancement manuel ou appel depuis un autre workflow. Les tâches `application` et `terraform` s’exécutent en parallèle. La tâche `images` exige la réussite des deux.
 
