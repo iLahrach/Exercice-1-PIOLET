@@ -1,27 +1,50 @@
-# Exercice 1 · PIOLET
+# PIOLET · De la note vocale à la commande
 
-[Guide technique](docs/technique.md) · [Terraform](infra/main.tf) · [CI](.github/workflows/ci.yml) · [Promotion manuelle](.github/workflows/release.yml)
+Un client peut demander un devis sur WhatsApp, préciser le format par écrit puis valider à la voix. PIOLET conserve le fil de la conversation. **Seule la confirmation du devis actif déclenche la vente et la mise à jour du stock.**
 
-![Architecture de Piolet](docs/architecture.svg)
+[![CI](https://github.com/iLahrach/Exercice-1-PIOLET/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iLahrach/Exercice-1-PIOLET/actions/workflows/ci.yml) · [Guide technique](docs/technique.md) · [Infrastructure](infra/main.tf)
 
-## Démarrage local
+## Vérifier le projet en local
 
-Assistant de commande WhatsApp par texte ou note vocale. Les devis, brouillons, stocks et ventes restent dans piolet/orders.db. Aucun registre médical ni lecteur PDF. Exécuter les commandes depuis le répertoire qui contient whatsapp.py.
+Depuis la racine du dépôt avec **Python 3.13**, lancer les commandes suivantes. Les tests utilisent des données temporaires et fonctionnent sans compte Meta ni projet GCP.
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python -m pip install -r piolet/requirements.txt
-.venv/Scripts/python -m unittest discover -s piolet -t . -v
-.venv/Scripts/python -m piolet
+.venv/Scripts/Activate.ps1
+python -m pip install -r piolet/requirements.txt
+python -m unittest discover -s piolet -t . -v
 ```
 
-Le test hors ligne utilise une base temporaire et simule Meta et la transcription. Pour connecter le webhook, copier piolet/.env.example vers piolet/.env, renseigner les identifiants Meta, vérifier la version Graph et définir GROQ_API_KEY pour la voix. Les variables du processus ont priorité. Ne pas réutiliser la même valeur pour VERIFY_TOKEN et META_APP_SECRET.
+Sur Linux ou macOS, remplacer la ligne d’activation par `source .venv/bin/activate`.
 
-L’adresse locale est http://127.0.0.1:8788/webhook. Seul ce chemin doit être publié derrière HTTPS. Chaque ligne doit avoir un seul consommateur actif. Conserver la base entre les lancements. Le premier démarrage crée un catalogue neuf. Le passage depuis une démonstration existante nécessite la reprise du stock et des événements avant de recevoir le trafic.
+## Rejouer une commande hors ligne
+
+Le [test de conversation](piolet/test_conversation.py) simule Meta et la transcription vocale. Voici le parcours sur une base neuve.
+
+| Message du client | Réponse attendue |
+| --- | --- |
+| « Cinq hydrofuges » | PIOLET retient la quantité et demande le format. |
+| « Les petites » | Le devis 1 propose cinq plaques pour 44,50 €. |
+| « Finalement 3 » | Le devis 2 remplace le premier. |
+| « Mes devis » | Le premier devis apparaît comme remplacé. |
+| « Je valide le devis deux » | La commande est confirmée pour trois plaques. |
+
+Pour exécuter uniquement ce scénario, lancer `python -m unittest piolet.test_conversation.Conversation.test_cross_channel -v` dans l’environnement activé.
+
+## Connecter WhatsApp
+
+Copier `piolet/.env.example` vers `piolet/.env`, renseigner les identifiants Meta et la version Graph, puis définir `GROQ_API_KEY` pour la voix. Lancer `python -m piolet`. Relayer uniquement http://127.0.0.1:8788/webhook en HTTPS.
+
+Le premier démarrage initialise un catalogue neuf. Conserver `piolet/orders.db` entre les lancements. Avant de reprendre une ligne existante, migrer le stock, les devis et les événements.
+
+Utiliser des valeurs distinctes pour `VERIFY_TOKEN` et `META_APP_SECRET`. Les variables du processus priment sur le fichier `.env`. Garder un seul consommateur actif par ligne WhatsApp.
+
+## Architecture cible sur Google Cloud
+
+![Architecture de piolet](docs/architecture.svg)
+
+La [CI](.github/workflows/ci.yml) exécute les tests Python et PostgreSQL et vérifie Terraform avec un fournisseur simulé. Si ces contrôles réussissent, elle construit et teste les deux images Docker. Un push ne déploie rien.
+
+La [mise en production](.github/workflows/release.yml) se lance manuellement depuis `main` avec le SHA complet du commit. Consulter le [guide technique](docs/technique.md) pour les prérequis et les commandes de validation.
 
 Image indépendante depuis la racine avec `docker build -f piolet/Dockerfile -t piolet .`. Le port interne est 8080. Le système de fichiers du conteneur est éphémère.
-
-
-## Validation de la variante Google Cloud
-
-Les sources de cette application sont autonomes. Le [guide de recette](docs/technique.md) détaille les tests PostgreSQL, les deux images Docker, la validation Terraform avec fournisseur simulé et les prérequis de mise en service. Le mode local fonctionne sans projet GCP. Les workflows de vérification ne déploient aucun service. La promotion distante nécessite un lancement manuel séparé.
