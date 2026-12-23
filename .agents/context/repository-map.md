@@ -4,8 +4,10 @@
 
 | Area | Start here |
 | --- | --- |
-| Standalone | `python -m piolet` starts Uvicorn on `127.0.0.1:8788`. `piolet.webhook:app` composes the [HTTP adapter](../../src/piolet/interfaces/whatsapp.py), [standalone turns](../../src/piolet/application/turns.py), [SQLite bootstrap](../../src/piolet/infrastructure/sqlite.py), and [settings](../../src/piolet/config.py). Checkout data and dotenv live under root `piolet/`. Containers use `/data`. |
-| Shared runtime | [Catalog](../../src/piolet/domain/catalog.py), [intent](../../src/piolet/intent.py), and [orders](../../src/piolet/orders.py) serve both deployments. [Meta messaging](../../src/piolet/infrastructure/meta.py) and [voice transcription](../../src/piolet/infrastructure/voice.py) are outbound adapters. See the [verified business rules](../../docs/business-rules.md). |
+| Standalone | `python -m piolet` starts Uvicorn on `127.0.0.1:8788`. `piolet.webhook:app` wires the [HTTP adapter](../../src/piolet/interfaces/whatsapp.py), [inline service](../../src/piolet/service.py), [SQLite adapter](../../src/piolet/infrastructure/sqlite.py), and [settings](../../src/piolet/config.py). Checkout data and dotenv live under root `piolet/`. Containers use `/data`. |
+| Domain | [Catalog](../../src/piolet/domain/catalog.py) owns product data. [Quotation rules](../../src/piolet/domain/quotations.py) own quantity, pricing, draft resolution, and confirmation eligibility. [Command parsing](../../src/piolet/domain/commands.py) owns deterministic intent and authorization. |
+| Application | [Shared turn processing](../../src/piolet/application/turns.py) resolves text and voice, applies one transaction, and sends after commit. [Order use cases](../../src/piolet/application/orders.py) and [order storage contract](../../src/piolet/application/order_store.py) serve both modes. [Intent interpretation](../../src/piolet/application/interpretation.py) validates optional proposals. [Business rules](../../docs/business-rules.md) |
+| Outbound adapters | [SQL order storage](../../src/piolet/infrastructure/order_sql.py) and [event storage](../../src/piolet/infrastructure/turn_sql.py) share queries. [Meta messaging](../../src/piolet/infrastructure/meta.py), [transcription](../../src/piolet/infrastructure/voice.py), and [Groq intent proposals](../../src/piolet/infrastructure/groq.py) implement outbound effects. |
 | Cloud | `cloud.api:webhook`, `cloud.api:publisher` and `cloud.api:worker` are the [ASGI entry points](../../src/cloud/api.py). The [pipeline](../../src/cloud/pipeline.py) admits and processes turns through the outbox. [Task transport](../../src/cloud/transport.py) publishes references. `python -m cloud.db orders` initializes schema using the SQL packaged beside [cloud.db](../../src/cloud/db.py). |
 | Packaging | [pyproject.toml](../../pyproject.toml) installs `piolet`, `cloud`, and the legacy `whatsapp` shim. Install `.[cloud]` for GCP and PostgreSQL dependencies or the full offline test suite. The standalone image uses the base dependencies. |
 | Deployment | [Docker recipes](../../docker/) install the project from the repository root. [Compose](../../compose.yaml) maps `127.0.0.1:18878` to `8080` and keeps the named `/data` volume. [Terraform](../../infra/) configures Cloud Run roles and identities. [CI](../../.github/workflows/ci.yml) verifies both images before handing artifacts to release workflows. |
@@ -20,7 +22,8 @@
 ```sh
 git ls-files src tests
 python -m tools.code_index build --limit 8
-python -m tools.code_index outline src/piolet/orders.py --limit 8
+python -m tools.code_index outline src/piolet/application/orders.py --limit 8
+python -m tools.code_index symbol piolet.application.turns.process_turn --source --max-lines 15
 python -m tools.code_index symbol cloud.pipeline.work --source --max-lines 12
 ```
 

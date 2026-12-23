@@ -12,6 +12,8 @@ La variante Google Cloud possède sa propre image, sa base PostgreSQL 16, sa fil
 
 ### Cycle de commande
 
+Les deux modes utilisent le même [traitement conversationnel](../src/piolet/application/turns.py) et les mêmes [règles de devis](../src/piolet/domain/quotations.py). Les adaptateurs SQL conservent leurs transactions propres à SQLite et PostgreSQL. Les règles de remplacement et les décisions produit en suspens sont décrites dans le [registre métier](business-rules.md).
+
 1. Le worker interprète le texte ou récupère le média et le transcrit avec Whisper. L’interprétation structurée complète les règles déterministes. Le modèle ne dispose d’aucun droit d’écriture SQL.
 2. Une demande incomplète conserve le brouillon et demande le format ou la quantité. Une nouvelle proposition rend caduque la version précédente. Les montants sont conservés en centimes.
 3. La confirmation contrôle le client, le numéro de devis et l’état courant. La transaction PostgreSQL réserve le stock par mise à jour conditionnelle et enregistre la vente. La clé de vente associe conversation et version.

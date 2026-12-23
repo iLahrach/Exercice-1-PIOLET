@@ -117,7 +117,7 @@ class Conversation(unittest.TestCase):
         self.assertIn("9,20", self.turn("mes devis"))
         self.assertIn("26,70", self.turn("mes devis"))
 
-    @patch("piolet.intent.httpx.post")
+    @patch("piolet.infrastructure.groq.httpx.post")
     def test_model_boundary(self, post):
         os.environ["GROQ_API_KEY"] = "test"
 

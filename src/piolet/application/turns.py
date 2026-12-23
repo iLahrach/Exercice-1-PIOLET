@@ -1,56 +1,71 @@
-"""Process a turn inline in the standalone deployment."""
+"""Process text and voice through the same conversation use cases."""
 
-import sqlite3
 import time
-from contextlib import closing
+from contextlib import AbstractContextManager
+from dataclasses import dataclass
+from typing import Literal, Protocol
 
-from piolet.intent import interpret
-from piolet.orders import order
+from piolet.domain.commands import Intent
+
+from .order_store import OrderStore
+from .orders import apply_intent
 
 
-def handle(path, cfg, line, msg, gateway):
-    sender, kind = msg["from"], msg["type"]
-    key = line + ":" + msg["id"]
-    with closing(sqlite3.connect(path)) as db:
-        if not line or line != cfg["shop"]:
+@dataclass(frozen=True)
+class IncomingMessage:
+    line: str
+    sender: str
+    text: str | None = None
+    audio_id: str | None = None
+
+
+class Messaging(Protocol):
+    def download(self, media_id: str, /) -> bytes: ...
+    def send(self, line: str, sender: str, reply: str, pdf: None, /) -> object: ...
+
+
+class Transcriber(Protocol):
+    def __call__(self, audio: bytes, /) -> str | None: ...
+
+
+class Interpreter(Protocol):
+    def __call__(self, text: str, awaiting_format: bool, /) -> Intent: ...
+
+
+class TurnEvents(Protocol):
+    def transaction(self) -> AbstractContextManager[object]: ...
+    def claim(self) -> bool: ...
+    def stage_reply(self, reply: str) -> None: ...
+    def set_delivery(self, state: Literal["accepted", "uncertain"]) -> None: ...
+
+
+def process_turn(
+    message: IncomingMessage,
+    orders: OrderStore,
+    events: TurnEvents,
+    messaging: Messaging,
+    transcribe: Transcriber,
+    interpret: Interpreter,
+) -> None:
+    """Resolve inference before the write transaction and deliver only after commit."""
+    text = message.text
+    if message.audio_id is not None:
+        text = transcribe(messaging.download(message.audio_id))
+
+    intent = None
+    if text is not None:
+        draft = orders.active_draft(time.time())
+        intent = interpret(text, bool(draft and draft.awaits_format))
+
+    with events.transaction():
+        if not events.claim() or intent is None:
             return
-        if db.execute("SELECT 1 FROM events WHERE id=?", (key,)).fetchone():
-            return
-        if kind == "audio":
-            text = gateway.transcribe(gateway.download(msg["audio"]["id"]))
-        elif kind == "text":
-            text = msg["text"]["body"]
-        else:
-            return
+        reply = apply_intent(orders, intent)
+        events.stage_reply(reply)
 
-        # All remote inference completes before acquiring the SQLite write lock.
-        intent = None
-        if text is not None:
-            pending = db.execute(
-                "SELECT product FROM drafts WHERE chat=? AND expires>?",
-                (line + ":" + sender, time.time()),
-            ).fetchone()
-            intent = interpret(
-                text, awaiting_format=bool(pending and pending[0] == "wet")
-            )
-        with db:
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute(
-                "INSERT OR IGNORE INTO events VALUES(?,'ignored',NULL)", (key,)
-            ).rowcount:
-                return
-            if intent:
-                reply = order(db, line + ":" + sender, intent)
-            else:
-                return
-            db.execute(
-                "UPDATE events SET state='sending',reply=? WHERE id=?", (reply, key)
-            )
-        try:
-            gateway.send(line, sender, reply, None)
-        except Exception:
-            with db:
-                db.execute("UPDATE events SET state='uncertain' WHERE id=?", (key,))
-            raise
-        with db:
-            db.execute("UPDATE events SET state='accepted' WHERE id=?", (key,))
+    try:
+        messaging.send(message.line, message.sender, reply, None)
+    except Exception:
+        events.set_delivery("uncertain")
+        raise
+    events.set_delivery("accepted")

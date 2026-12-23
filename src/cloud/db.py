@@ -12,7 +12,7 @@ DOMAINS = ("orders",)
 
 
 class Database:
-    """Reuse the domain queries with psycopg parameter binding."""
+    """Use psycopg parameter binding for the shared SQL adapter."""
 
     def __init__(self, conn):
         self.conn = conn

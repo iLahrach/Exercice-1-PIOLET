@@ -56,6 +56,12 @@ The source layout and test migration landed ahead of the rule and persistence ex
 
 The `piolet` wheel installs `piolet`, `cloud`, and the legacy `whatsapp` helper shim. Only installations with the `cloud` extra pull the GCP and PostgreSQL dependencies. The SQL schema and grants ship as package data. The `piolet/` directory at the repository root holds the dotenv template and remains the location for checkout data and Compose's optional environment file. The container keeps `/data` as its storage mount.
 
+## Conversation extraction decisions
+
+Both entry points normalize WhatsApp input and call one application turn. The application resolves deterministic commands before consulting a proposal provider and validates the proposal schema before dispatch. Quotation arithmetic and eligibility take domain values. Application use cases update the conversation through a storage contract and map results to French replies. Direct dispatch replaced the graph, which ran one handler per turn.
+
+SQL adapters share conversation queries. SQLite claims the event under an immediate write transaction. PostgreSQL admits work to the outbox separately and claims the turn under the worker's conversation session lock. Both modes commit the event claim, order writes, and staged reply together before sending. [Business rules and open decisions](business-rules.md)
+
 ## Validation and rollout gates
 
 1. Run focused checks for each change, then the affected complete suites using [CI](../.github/workflows/ci.yml) and the [technical guide](technique.md#recette-reproductible-sans-déploiement). Require separate evidence for standalone, PostgreSQL with restricted roles, Terraform mocked plans, and both network-disabled images whenever the package, storage or deployment boundary changes.

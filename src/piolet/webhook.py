@@ -1,11 +1,11 @@
 import os
 from pathlib import Path
 
-from .application.turns import handle
 from .config import config, local_home
 from .infrastructure.sqlite import setup
 from .infrastructure.voice import Gateway
 from .interfaces.whatsapp import create_webhook
+from .service import handle
 
 HOME = local_home()
 

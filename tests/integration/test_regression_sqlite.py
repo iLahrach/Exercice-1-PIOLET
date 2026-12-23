@@ -10,7 +10,7 @@ from pathlib import Path
 from threading import Barrier
 from unittest.mock import Mock, patch
 
-from piolet.application import turns
+from piolet import service
 from piolet.infrastructure.sqlite import setup
 
 
@@ -27,7 +27,7 @@ class SQLiteTurns(unittest.TestCase):
         setup(self.path)
 
     def turn(self, event, text, sender="buyer-a", gateway=None):
-        turns.handle(
+        service.handle(
             self.path,
             {"shop": "1000"},
             "1000",
@@ -124,7 +124,7 @@ class SQLiteTurns(unittest.TestCase):
 
     def confirm_concurrently(self, first, second):
         ready = Barrier(2, timeout=5)
-        interpret = turns.interpret
+        interpret = service.interpret
         gateways = (Mock(), Mock())
 
         def interpret_together(*args, **kwargs):
@@ -133,7 +133,7 @@ class SQLiteTurns(unittest.TestCase):
             return intent
 
         with (
-            patch.object(turns, "interpret", side_effect=interpret_together),
+            patch.object(service, "interpret", side_effect=interpret_together),
             ThreadPoolExecutor(max_workers=2) as pool,
         ):
             futures = [

@@ -2,12 +2,14 @@
 
 import json
 import os
-import time
 from uuid import uuid4
 
+from piolet.application.turns import process_turn
+from piolet.infrastructure.order_sql import SqlOrders
+from piolet.infrastructure.turn_sql import SqlTurnEvents
 from piolet.infrastructure.voice import Gateway
 from piolet.intent import interpret
-from piolet.orders import order
+from piolet.interfaces.messages import incoming
 
 from . import transport
 from .db import connect
@@ -76,34 +78,14 @@ def publish(domain, submit=transport.enqueue):
 
 
 def shop(db, event, line, msg, gateway):
-    chat = line + ":" + msg["from"]
-    text = (
-        msg["text"]["body"]
-        if msg["type"] == "text"
-        else gateway.transcribe(gateway.download(msg["audio"]["id"]))
+    message = incoming(line, msg)
+    if message is None:
+        raise ValueError("Unsupported admitted message")
+    orders = SqlOrders(db, line + ":" + message.sender)
+    process_turn(
+        message, orders, SqlTurnEvents(db, event), gateway,
+        lambda audio: gateway.transcribe(audio), interpret,
     )
-    pending = db.execute(
-        "SELECT product FROM drafts WHERE chat=? AND expires>?", (chat, time.time())
-    ).fetchone()
-    intent = (
-        interpret(text, awaiting_format=bool(pending and pending[0] == "wet"))
-        if text is not None
-        else None
-    )
-    with db:
-        db.execute("INSERT INTO events VALUES(?,'ignored',NULL)", (event,))
-        if not intent:
-            return
-        reply = order(db, chat, intent)
-        db.execute(
-            "UPDATE events SET state='sending',reply=? WHERE id=?", (reply, event)
-        )
-    try:
-        gateway.send(line, msg["from"], reply, None)
-    except Exception:
-        db.execute("UPDATE events SET state='uncertain' WHERE id=?", (event,))
-        raise
-    db.execute("UPDATE events SET state='accepted' WHERE id=?", (event,))
 
 
 def work(domain, token, gateway=None):
