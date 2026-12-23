@@ -8,7 +8,16 @@ Un client peut demander un devis sur WhatsApp, préciser le format par écrit pu
 
 [Guide Docker dédié](docker/README.md) · [Fichier Compose](compose.yaml)
 
-Image privée `ghcr.io/ilahrach/exercice-1-piolet:latest`. Le guide couvre la connexion à GHCR, le démarrage hors ligne, les volumes persistants et la configuration WhatsApp.
+Image publique `ghcr.io/ilahrach/exercice-1-piolet:latest`. Le guide couvre le téléchargement sans authentification, le démarrage hors ligne, les volumes persistants et la configuration WhatsApp.
+
+Depuis la racine du dépôt, avec Docker Compose v2.24 ou plus récent, aucune connexion à GitHub n’est nécessaire.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+Le webhook écoute sur `http://127.0.0.1:18878/webhook`. Une requête sans jeton renvoie HTTP 403.
 
 ## Livrables
 
