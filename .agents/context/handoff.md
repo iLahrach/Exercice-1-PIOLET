@@ -1,8 +1,8 @@
-# Engineering instructions handoff
+# Engineering handoff
 
-- **Phase complete** Repository guidance and context handoff documented on `refactor/architecture-and-ai-context`.
-- **Pre-refactoring baseline** `139424ebeb84a5f70ad9a6d6b6ec7c56ece9f0f3` from `main`.
-- **Decisions** Prefer pragmatic module boundaries within the standalone `piolet/` and GCP `cloud/` deployments. Preserve Python 3.13 and public contracts. Tests outside production packages are the target layout. Current `unittest` discovery remains under `piolet/` until a coordinated migration. Use the technical guide and CI for detailed procedures. No prior agent instructions were found.
-- **Changed files** `AGENTS.md` and `.agents/context/handoff.md`.
-- **Validation** Inspected the repository layout, README, dependency manifests, CI, and existing validation guide. Checked scope, document paths and size, and Markdown whitespace. Application suites were not run for this documentation-only phase.
-- **Before refactoring** Recheck Git state, preserve the pre-refactoring stash, and identify the first bounded change and its affected contracts. Establish an offline baseline with `python -m unittest discover -s piolet -t . -v` in the documented Python 3.13 environment. Use the applicable checks in `docs/technique.md` for cloud, infrastructure, or container changes.
+- **Phase complete** Architecture audit and migration plan. HEAD is `d385ddfa00e8278509297dc10a94a63e6220de0c` on `refactor/architecture-and-ai-context`. Audit and earlier discovery changes are uncommitted. The pre-refactoring stash is intact.
+- **Decisions** Use Ports and Adapters around shared order rules. Preserve standalone SQLite and the cloud PostgreSQL outbox, existing entry points, data paths, and service identities. Characterize behavior before extraction. The symbol index reads the worktree on demand. No source changed in this phase.
+- **Changed files** [Audit](../../docs/architecture-audit.md), [plan](../../docs/refactoring-plan.md), [business rules](../../docs/business-rules.md), [repository map](repository-map.md), and this handoff.
+- **Validation** Five discovery tests passed on the host. With networking disabled, 12 standalone tests and two database-free cloud tests passed against current source and pinned dependencies. Both cached image smokes passed. The cached standalone runtime files matched. The cached cloud image differed at `piolet/webhook.py`. Cloud smoke also passed with current source staged inside the container. Documentation links and whitespace checks passed.
+- **Open issues** PostgreSQL integration and Terraform remain unverified because the required executables were unavailable. No fresh images were built. Business decisions remain open on turn ordering, replacement, blocked outbox recovery, delivery reconciliation, and retention. See BR-C01–BR-C07.
+- **Next phase** After authorization, establish the remaining baselines with PostgreSQL 16, Terraform 1.13.5 with the pinned provider, and clean builds for both images. Then add characterization tests for the first bounded change in the plan. Follow the [technical guide](../../docs/technique.md).
