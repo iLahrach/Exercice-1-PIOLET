@@ -1,0 +1,13 @@
+**
+!whatsapp.py
+!piolet/
+piolet/*
+!piolet/requirements.txt
+!piolet/*.py
+piolet/test*.py
+!cloud/
+cloud/*
+!cloud/*.py
+!cloud/*.sql
+!cloud/requirements.txt
+cloud/integration.py
