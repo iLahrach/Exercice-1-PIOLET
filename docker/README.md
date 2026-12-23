@@ -69,7 +69,7 @@ Avec le dépôt ou l’archive, construire localement avant de démarrer. Le pre
 
 ```powershell
 $env:DEMO_TAG = "local"
-docker build --platform linux/amd64 -f piolet/Dockerfile -t ghcr.io/ilahrach/exercice-1-piolet:local .
+docker build --platform linux/amd64 -f docker/local.Dockerfile -t ghcr.io/ilahrach/exercice-1-piolet:local .
 docker compose up -d --pull never --wait
 ```
 

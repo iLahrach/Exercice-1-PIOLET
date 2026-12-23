@@ -12,3 +12,6 @@ config.json
 *.tfvars.json
 *.tfplan
 crash*.log
+*.egg-info/
+/build/
+/dist/

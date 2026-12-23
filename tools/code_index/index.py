@@ -158,6 +158,8 @@ def decorator_starts(source: str) -> list[int]:
 def parse(path: PurePosixPath, source: str) -> Module:
     tree = ast.parse(source)
     parts = path.with_suffix("").parts
+    if parts[0] == "src" and len(parts) > 1:
+        parts = parts[1:]
     name = ".".join(parts[:-1] if path.name == "__init__.py" and len(parts) > 1 else parts)
     package = name if path.name == "__init__.py" else name.rpartition(".")[0]
     lines = source.split("\n")

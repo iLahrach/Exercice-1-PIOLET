@@ -1,7 +1,0 @@
-**
-!whatsapp.py
-!piolet/
-piolet/*
-!piolet/requirements.txt
-!piolet/*.py
-piolet/test*.py

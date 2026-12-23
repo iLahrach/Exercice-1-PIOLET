@@ -6,7 +6,7 @@
 
 ## Deux modes indépendants
 
-Les devis et le stock résident dans piolet/orders.db. Le webhook local est sur 8788. La démonstration locale traite les événements de façon synchrone. Son Dockerfile sert à vérifier le webhook. Sans volume, les données du conteneur sont éphémères.
+Les devis et le stock résident dans piolet/orders.db. Le webhook local est sur 8788. La démonstration locale traite les événements de façon synchrone. L’installation en mode éditable conserve le dossier `piolet/` du dépôt. Une installation depuis une roue utilise le sous-dossier `piolet/` du répertoire de lancement s’il existe, sinon ce répertoire. `PIOLET_DATA_DIR` peut désigner un autre dossier existant. Son Dockerfile sert à vérifier le webhook. Sans volume, les données du conteneur sont éphémères.
 
 La variante Google Cloud possède sa propre image, sa base PostgreSQL 16, sa file et ses identités. Elle utilise une seule ligne WhatsApp. Les flèches décrivent le fonctionnement prévu après provisionnement. Aucun des tests de recette n’a transféré de données locales vers GCP.
 
@@ -23,10 +23,10 @@ La variante Google Cloud possède sa propre image, sa base PostgreSQL 16, sa fil
 
 | Composant | Fonction et périmètre |
 |---|---|
-| [Webhook](../cloud/api.py) | Le relais HTTPS externe doit conserver le corps signé et les en-têtes Meta. Le GET vérifie le challenge. Le POST vérifie la signature HMAC et la ligne, puis acquitte après l’enregistrement durable. |
-| [PostgreSQL](../cloud/orders.sql) | Une contrainte unique protège chaque événement. La table outbox conserve la référence de conversation et le travail en attente. Les rôles SQL sont séparés dans [grants.sql](../cloud/grants.sql). |
-| [Publication](../cloud/pipeline.py) | Chaque minute, Cloud Scheduler appelle le service privé par OIDC. Le service sélectionne jusqu’à douze tâches, en tête de conversation, avec verrouillage des lignes. Le délai peut dépasser une minute. |
-| [Cloud Tasks](../cloud/transport.py) | La tâche contient uniquement un UUID. Le nom inclut la tentative de publication. Une réponse 409 à une publication répétée est tolérée. Le compte appelant est limité à l’invocation du worker. |
+| [Webhook](../src/cloud/api.py) | Le relais HTTPS externe doit conserver le corps signé et les en-têtes Meta. Le GET vérifie le challenge. Le POST vérifie la signature HMAC et la ligne, puis acquitte après l’enregistrement durable. |
+| [PostgreSQL](../src/cloud/orders.sql) | Une contrainte unique protège chaque événement. La table outbox conserve la référence de conversation et le travail en attente. Les rôles SQL sont séparés dans [grants.sql](../src/cloud/grants.sql). |
+| [Publication](../src/cloud/pipeline.py) | Chaque minute, Cloud Scheduler appelle le service privé par OIDC. Le service sélectionne jusqu’à douze tâches, en tête de conversation, avec verrouillage des lignes. Le délai peut dépasser une minute. |
+| [Cloud Tasks](../src/cloud/transport.py) | La tâche contient uniquement un UUID. Le nom inclut la tentative de publication. Une réponse 409 à une publication répétée est tolérée. Le compte appelant est limité à l’invocation du worker. |
 | Worker orders | Le verrou de session protège le traitement des événements concurrents. Le corps est effacé à la fin. Un envoi déjà engagé n’est jamais répété automatiquement après une perte de réponse. |
 
 
@@ -36,16 +36,17 @@ La variante Google Cloud possède sa propre image, sa base PostgreSQL 16, sa fil
 Exécuter depuis la racine de cette application. Utiliser un environnement virtuel Python 3.13, Terraform 1.13.5 et les exécutables PostgreSQL 16. Le test PostgreSQL initialise un cluster temporaire sur la boucle locale avec un mot de passe aléatoire. Lancer le script avec un compte non privilégié.
 
 ```bash
-python -m pip install -r piolet/requirements.txt -r cloud/requirements.txt
-python -m unittest discover -s piolet -t . -v
+python -m pip install ".[cloud]"
+python -m pip check
+python -m unittest discover -s tests -t . -v
 python scripts/check_postgres.py "$(pg_config --bindir)"
 terraform -chdir=infra fmt -check -recursive
 terraform -chdir=infra init -backend=false -lockfile=readonly -input=false
 terraform -chdir=infra validate
 terraform -chdir=infra test
-docker build -f piolet/Dockerfile -t piolet-local:check .
+docker build -f docker/local.Dockerfile -t piolet-local:check .
 docker run --rm -i --network none piolet-local:check python - local < scripts/smoke.py
-docker build -f cloud/Dockerfile -t piolet-cloud:check .
+docker build -f docker/cloud.Dockerfile -t piolet-cloud:check .
 docker run --rm -i --network none piolet-cloud:check python - cloud < scripts/smoke.py
 ```
 
@@ -61,7 +62,7 @@ Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_conf
 
 1. Isoler le projet et l’état GCS. Activer les API nécessaires pour IAM, Secret Manager, Cloud Run, Cloud SQL, Cloud Tasks, Scheduler, Artifact Registry, Logging, Monitoring et Storage. Fournir le relais HTTPS authentifié et les canaux Monitoring. Aucun accès anonyme n’est accordé par les fichiers du dépôt.
 2. Examiner [les variables](../infra/variables.tf) et [les valeurs factices](../infra/terraform.tfvars.example). Même sans runtime, une application réelle du plan créerait notamment une instance Cloud SQL facturable, un dépôt, une file et les conteneurs de secrets. La préparation initiale et les migrations restent des étapes d’exploitation séparées.
-3. Sur la base vide orders, fournir temporairement ORDERS_DSN au propriétaire de schéma et exécuter `python -m cloud.db orders` via le connecteur SQL. Créer les rôles de connexion inbox_orders, publish_orders, work_orders, puis appliquer [les autorisations SQL](../cloud/grants.sql) dans cette seule base. Le script initialise les tables. Il ne migre aucune base SQLite existante.
+3. Sur la base vide orders, fournir temporairement ORDERS_DSN au propriétaire de schéma et exécuter `python -m cloud.db orders` via le connecteur SQL. Créer les rôles de connexion inbox_orders, publish_orders, work_orders, puis appliquer [les autorisations SQL](../src/cloud/grants.sql) dans cette seule base. Le script initialise les tables. Il ne migre aucune base SQLite existante.
 4. Charger les valeurs des secrets hors Terraform. Les secrets INBOX_DSN, PUBLISH_DSN, WORK_DSN contiennent les paramètres de connexion propres à chaque rôle. Cloud Run impose le socket de connexion et le nom de la base. LINE est l’identifiant du numéro Meta. Renseigner VERIFY_TOKEN, META_APP_SECRET et WHATSAPP_TOKEN séparément, ainsi que GROQ_API_KEY pour la voix. Le [modèle runtime](../infra/runtime.example.json) contient seulement les versions de secrets et les identifiants d’accès.
 5. Vérifier le relais, les droits hérités et les identités Cloud Run. Éviter toute journalisation du challenge, des jetons ou des messages. Une ligne de démonstration ne doit avoir qu’un consommateur actif. Réconcilier les données avant tout changement de routage.
 

@@ -4,16 +4,16 @@ This phase started from a clean worktree at `a70d73e15563bcfe5747ff337d6f9db0f68
 
 ## Commands
 
-Run from the repository root with Python 3.13 and both sets of pinned requirements available. The [technical guide](technique.md) has the infrastructure and image commands.
+Run from the repository root with Python 3.13 and the cloud extra installed. The [technical guide](technique.md) has the infrastructure and image commands.
 
 ```sh
-python -m unittest discover -s piolet -t . -v
-python -m unittest discover -s tests -v
-python -m unittest cloud.integration.Transport -v
+python -m pip install ".[cloud]"
+python -m pip check
+python -m unittest discover -s tests -t . -v
 python scripts/check_postgres.py "$(pg_config --bindir)"
 ```
 
-The PostgreSQL harness also runs the transport class, so omit the standalone transport command if running the harness. On Windows pass the PostgreSQL `bin` directory directly. CI runs both discovery commands and the harness. To run only the new database-free cases, use `python -m unittest discover -s tests -p 'test_regression_*.py' -v`.
+The offline discovery command covers unit, integration, contract, and end-to-end tests. The harness explicitly loads the PostgreSQL modules and runs bootstrap against its ephemeral cluster. On Windows pass the PostgreSQL bin directory directly. For just the HTTP and provider contracts, run `python -m unittest discover -s tests/contract -t . -v`.
 
 ## Executed baseline and regression results
 

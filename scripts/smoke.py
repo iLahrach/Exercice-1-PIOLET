@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import sys
+from importlib.resources import files
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ assert not list(Path("/app").rglob(".env"))
 assert not list(Path("/app").rglob("*.db"))
 assert importlib.util.find_spec("cabinet_app") is None
 assert importlib.util.find_spec("pypdf") is None
+assert importlib.util.find_spec("tests") is None
 os.environ.update(
     META_APP_SECRET="fixture",
     VERIFY_TOKEN="challenge",
@@ -22,12 +24,17 @@ from fastapi.testclient import TestClient
 
 cloud = sys.argv[1] == "cloud"
 if cloud:
+    assert all(
+        files("cloud").joinpath(name).is_file()
+        for name in ("common.sql", "orders.sql", "grants.sql")
+    )
     from cloud.api import publisher, worker
     from cloud.api import webhook as app
 
     assert TestClient(worker).get("/webhook").status_code == 404
     assert TestClient(publisher).get("/webhook").status_code == 404
 else:
+    assert importlib.util.find_spec("psycopg") is None
     from piolet.webhook import app
 
 with TestClient(app) as client:

@@ -23,11 +23,11 @@ Le webhook écoute sur `http://127.0.0.1:18878/webhook`. Une requête sans jeton
 
 | Livrable | Où le consulter |
 | --- | --- |
-| Assistant WhatsApp | [Traitement des messages](piolet/service.py) · [Transcription vocale](piolet/voice.py) |
-| Catalogue et commandes | [Produits et tarifs](piolet/catalog.py) · [Devis, confirmation et stock](piolet/orders.py) |
-| Tests métier | [Conversations](piolet/test_conversation.py) · [Webhook](piolet/test_webhook.py) |
+| Assistant WhatsApp | [Traitement des messages](src/piolet/application/turns.py) · [Transcription vocale](src/piolet/infrastructure/voice.py) |
+| Catalogue et commandes | [Produits et tarifs](src/piolet/domain/catalog.py) · [Devis, confirmation et stock](src/piolet/orders.py) |
+| Tests métier | [Conversations](tests/integration/test_conversation.py) · [Webhook](tests/e2e/test_webhook.py) |
 | Configuration WhatsApp | [Modèle de configuration](piolet/.env.example) · [Procédure de connexion](#connecter-whatsapp) |
-| Architecture GCP | [Schéma](docs/architecture.svg) · [Guide technique](docs/technique.md) · [Services Python](cloud/) |
+| Architecture GCP | [Schéma](docs/architecture.svg) · [Guide technique](docs/technique.md) · [Services Python](src/cloud/) |
 | Terraform | [Cloud Run et identités](infra/main.tf) · [Projet, région et image](infra/variables.tf) |
 | GitHub Actions | [Intégration continue](.github/workflows/ci.yml) · [Déploiement manuel](.github/workflows/release.yml) |
 
@@ -35,10 +35,12 @@ Le webhook écoute sur `http://127.0.0.1:18878/webhook`. Une requête sans jeton
 
 **Scénario de référence.** Sur une base neuve, 7 m² de plaques standard donnent 3 plaques à 27,60 € au total. La demande de 5 hydrofuges grand format remplace ce devis par un devis de 74,00 €. Seul le second devis peut être confirmé, une seule fois.
 
+Résultats historiques de la démonstration et de la CI.
+
 | Contrôle | Résultat | Périmètre |
 | --- | --- | --- |
 | Application | 12 tests réussis | En local et sur GitHub Actions, avec échanges WhatsApp simulés |
-| [Intégration PostgreSQL](cloud/integration.py) | 6 tests réussis | Base temporaire, sans instance Cloud SQL |
+| [Intégration PostgreSQL](tests/integration/postgres_integration.py) | 6 tests réussis | Base temporaire, sans instance Cloud SQL |
 | [Terraform](infra/tests/architecture.tftest.hcl) | 5 scénarios réussis | Format et configuration vérifiés, plans avec fournisseur Google simulé |
 | [Docker](scripts/smoke.py) | 2 images construites et testées | Images locale et cloud, tests sans accès réseau |
 | WhatsApp réel | Devis vocal vérifié sur la version autonome | 7 m² de plaques standard ont donné un devis de 27,60 € pour 3 plaques. Le parcours complet avait été testé avant la séparation. |
@@ -55,15 +57,17 @@ Depuis la racine du dépôt avec **Python 3.13**, lancer les commandes suivantes
 ```powershell
 python -m venv .venv
 .venv/Scripts/Activate.ps1
-python -m pip install -r piolet/requirements.txt
-python -m unittest discover -s piolet -t . -v
+python -m pip install -e ".[cloud]"
+python -m unittest discover -s tests -t . -v
 ```
+
+Pour installer uniquement les dépendances autonomes, utiliser `python -m pip install -e .`.
 
 Sur Linux ou macOS, remplacer la ligne d’activation par `source .venv/bin/activate`.
 
 ## Rejouer une commande hors ligne
 
-Le [test de conversation](piolet/test_conversation.py) simule Meta et la transcription vocale. Voici le parcours sur une base neuve.
+Le [test de conversation](tests/integration/test_conversation.py) simule Meta et la transcription vocale. Voici le parcours sur une base neuve.
 
 | Message du client | Réponse attendue |
 | --- | --- |
@@ -73,7 +77,7 @@ Le [test de conversation](piolet/test_conversation.py) simule Meta et la transcr
 | « Mes devis » | Le premier devis apparaît comme remplacé. |
 | « Je valide le devis deux » | La commande est confirmée pour trois plaques. |
 
-Pour exécuter uniquement ce scénario, lancer `python -m unittest piolet.test_conversation.Conversation.test_cross_channel -v` dans l’environnement activé.
+Pour exécuter uniquement ce scénario, lancer `python -m unittest tests.integration.test_conversation.Conversation.test_cross_channel -v` dans l’environnement activé.
 
 ## Connecter WhatsApp
 

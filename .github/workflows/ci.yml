@@ -21,10 +21,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - run: pip install -r piolet/requirements.txt
-      - run: python -m unittest discover -s piolet -t . -v
-      - run: pip install -r cloud/requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - run: python -m pip install ".[cloud]"
+      - run: python -m pip check
+      - run: python -m unittest discover -s tests -t . -v
       - run: python scripts/check_postgres.py "$(pg_config --bindir)"
   terraform:
     runs-on: ubuntu-latest
@@ -42,9 +41,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f piolet/Dockerfile -t piolet-local:$GITHUB_SHA .
+      - run: docker build --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.revision=$GITHUB_SHA" -f docker/local.Dockerfile -t piolet-local:$GITHUB_SHA .
       - run: docker run --rm -i --network none piolet-local:$GITHUB_SHA python - local < scripts/smoke.py
-      - run: docker build -f cloud/Dockerfile -t piolet-cloud:$GITHUB_SHA .
+      - run: docker build -f docker/cloud.Dockerfile -t piolet-cloud:$GITHUB_SHA .
       - run: docker run --rm -i --network none piolet-cloud:$GITHUB_SHA python - cloud < scripts/smoke.py
       - if: inputs.export_image && github.ref == 'refs/heads/main'
         run: docker save piolet-cloud:$GITHUB_SHA -o cloud.tar

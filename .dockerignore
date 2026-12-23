@@ -1,0 +1,6 @@
+**
+!pyproject.toml
+!src/
+!src/**/
+!src/**/*.py
+!src/cloud/*.sql

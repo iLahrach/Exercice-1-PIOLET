@@ -1,2 +1,0 @@
-psycopg[binary]==3.3.10
-google-auth[requests]==2.63.7
