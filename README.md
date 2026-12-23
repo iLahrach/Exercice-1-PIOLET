@@ -4,6 +4,35 @@ Un client peut demander un devis sur WhatsApp, préciser le format par écrit pu
 
 [![CI](https://github.com/iLahrach/Exercice-1-PIOLET/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/iLahrach/Exercice-1-PIOLET/actions/workflows/ci.yml) · [Guide technique](docs/technique.md) · [Infrastructure](infra/main.tf)
 
+## Livrables
+
+| Livrable | Où le consulter |
+| --- | --- |
+| Assistant WhatsApp | [Traitement des messages](piolet/service.py) · [Transcription vocale](piolet/voice.py) |
+| Catalogue et commandes | [Produits et tarifs](piolet/catalog.py) · [Devis, confirmation et stock](piolet/orders.py) |
+| Tests métier | [Conversations](piolet/test_conversation.py) · [Webhook](piolet/test_webhook.py) |
+| Configuration WhatsApp | [Modèle de configuration](piolet/.env.example) · [Procédure de connexion](#connecter-whatsapp) |
+| Architecture GCP | [Schéma](docs/architecture.svg) · [Guide technique](docs/technique.md) · [Services Python](cloud/) |
+| Terraform | [Cloud Run et identités](infra/main.tf) · [Projet, région et image](infra/variables.tf) |
+| GitHub Actions | [Intégration continue](.github/workflows/ci.yml) · [Déploiement manuel](.github/workflows/release.yml) |
+
+## Validation
+
+**Scénario de référence.** Sur une base neuve, 7 m² de plaques standard donnent 3 plaques à 27,60 € au total. La demande de 5 hydrofuges grand format remplace ce devis par un devis de 74,00 €. Seul le second devis peut être confirmé, une seule fois.
+
+| Contrôle | Résultat | Périmètre |
+| --- | --- | --- |
+| Application | 12 tests réussis | En local et sur GitHub Actions, avec échanges WhatsApp simulés |
+| [Intégration PostgreSQL](cloud/integration.py) | 6 tests réussis | Base temporaire, sans instance Cloud SQL |
+| [Terraform](infra/tests/architecture.tftest.hcl) | 5 scénarios réussis | Format et configuration vérifiés, plans avec fournisseur Google simulé |
+| [Docker](scripts/smoke.py) | 2 images construites et testées | Images locale et cloud, tests sans accès réseau |
+| WhatsApp réel | Testé avant la séparation des dépôts | Messages texte et vocaux, remplacement du devis et confirmation. Démonstration autonome à reconfirmer |
+| Déploiement GCP | Procédure proposée, non exécutée | Aucune ressource créée par la CI |
+
+[Exécution GitHub Actions de référence sur `5109b00`](https://github.com/iLahrach/Exercice-1-PIOLET/actions/runs/51341566724) · [Commandes de validation](docs/technique.md#recette-reproductible-sans-déploiement)
+
+La CI démarre sur `push`, `pull_request`, lancement manuel ou appel depuis un autre workflow. Les tâches `application` et `terraform` s’exécutent en parallèle. La tâche `images` exige la réussite des deux.
+
 ## Vérifier le projet en local
 
 Depuis la racine du dépôt avec **Python 3.13**, lancer les commandes suivantes. Les tests utilisent des données temporaires et fonctionnent sans compte Meta ni projet GCP.
@@ -109,8 +138,6 @@ Après chaque modification du fichier, redémarrer les processus Python concern�
 ## Architecture cible sur Google Cloud
 
 ![Architecture de piolet](docs/architecture.svg)
-
-La [CI](.github/workflows/ci.yml) exécute les tests Python et PostgreSQL et vérifie Terraform avec un fournisseur simulé. Si ces contrôles réussissent, elle construit et teste les deux images Docker. Un push ne déploie rien.
 
 La [mise en production](.github/workflows/release.yml) se lance manuellement depuis `main` avec le SHA complet du commit. Consulter le [guide technique](docs/technique.md) pour les prérequis et les commandes de validation.
 
