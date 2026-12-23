@@ -24,6 +24,7 @@ jobs:
       - run: pip install -r piolet/requirements.txt
       - run: python -m unittest discover -s piolet -t . -v
       - run: pip install -r cloud/requirements.txt
+      - run: python -m unittest discover -s tests -v
       - run: python scripts/check_postgres.py "$(pg_config --bindir)"
   terraform:
     runs-on: ubuntu-latest

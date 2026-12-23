@@ -67,8 +67,21 @@ def check():
                 for name in ("orders",):
                     conn.execute("CREATE DATABASE " + name)
                     env[name.upper() + "_DSN"] = base + name
+            env["PIOLET_TEST_POSTGRES"] = "1"
             subprocess.run(
-                [sys.executable, "-m", "unittest", "-v", "cloud.integration"],
+                [sys.executable, "-m", "cloud.db", "orders"],
+                env=env,
+                check=True,
+            )
+            subprocess.run(
+                [
+                    sys.executable,
+                    "-m",
+                    "unittest",
+                    "-v",
+                    "cloud.integration",
+                    "tests.postgres_regression",
+                ],
                 env=env,
                 check=True,
             )
