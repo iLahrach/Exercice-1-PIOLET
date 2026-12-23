@@ -4,7 +4,8 @@ COPY piolet/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt && useradd -u 10001 demo
 COPY whatsapp.py ./
 COPY piolet/*.py piolet/
-RUN chown demo /app/piolet
+RUN install -d -m 700 -o demo /data
+ENV PIOLET_DATA_DIR=/data
 USER demo
 ENV PYTHONDONTWRITEBYTECODE=1
 EXPOSE 8080

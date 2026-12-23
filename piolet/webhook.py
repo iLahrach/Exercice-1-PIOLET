@@ -17,4 +17,4 @@ def build(home=HOME, gateway=Gateway):
     return create_webhook("PIOLET", home / "orders.db", setup, config, handle, gateway)
 
 
-app = build()
+app = build(Path(os.getenv("PIOLET_DATA_DIR", HOME)))
