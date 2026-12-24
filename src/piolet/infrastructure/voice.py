@@ -1,7 +1,10 @@
 import logging
-import os
+from typing import Protocol
 
 import httpx
+
+from piolet.application.turns import Messaging
+from piolet.config import groq_key, openai_key
 
 from .meta import Gateway as MetaGateway
 
@@ -9,13 +12,13 @@ log = logging.getLogger("uvicorn.error")
 
 
 def transcribe(audio: bytes) -> str:
-    key = os.getenv("GROQ_API_KEY")
+    key = groq_key()
     log.info("Transcribing via %s", "Groq" if key else "OpenAI")
     if key:
         url = "https://api.groq.com/openai/v1/audio/transcriptions"
         model = "whisper-large-v3-turbo"
     else:
-        key = os.environ["OPENAI_API_KEY"]
+        key = openai_key()
         url = "https://api.openai.com/v1/audio/transcriptions"
         model = "gpt-4o-mini-transcribe"
     response = httpx.post(
@@ -39,3 +42,9 @@ class Gateway(MetaGateway):
     """Combine Meta messaging and transcription for legacy gateway factories."""
 
     transcribe = staticmethod(transcribe)
+
+
+class TranscribingGateway(Messaging, Protocol):
+    """Compatibility contract for callers supplying one double for both adapters."""
+
+    def transcribe(self, audio: bytes, /) -> str | None: ...

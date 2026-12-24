@@ -1,12 +1,11 @@
 """SQL event journal for a conversation turn."""
 
 from contextlib import AbstractContextManager
-from typing import Literal, Protocol
+from typing import Protocol
+
+from piolet.application.turns import DeliveryState
 
 from .order_sql import Connection
-
-DeliveryState = Literal["accepted", "uncertain"]
-
 
 class TransactionConnection(Connection, Protocol):
     def __enter__(self) -> object: ...
@@ -22,6 +21,10 @@ class SqlTurnEvents:
 
     def transaction(self) -> AbstractContextManager[object]:
         return self.db
+
+    def state(self) -> str | None:
+        row = self.db.execute("SELECT state FROM events WHERE id=?", (self.event,)).fetchone()
+        return row[0] if row else None
 
     def claim(self) -> bool:
         self.db.execute("INSERT INTO events VALUES(?,'ignored',NULL)", (self.event,))

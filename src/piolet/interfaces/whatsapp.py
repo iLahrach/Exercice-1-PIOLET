@@ -3,21 +3,23 @@
 import hmac
 import json
 import logging
-import os
 from contextlib import asynccontextmanager
 
 import httpx
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 from starlette.concurrency import run_in_threadpool
+
+from piolet.config import load_local_env, signing_secret, verify_token
+
+from .messages import message_batches
 
 log = logging.getLogger("uvicorn.error")
 
 
 def verify(request: Request):
     q = request.query_params
-    token = os.getenv("VERIFY_TOKEN")
+    token = verify_token()
     if (
         not token
         or q.get("hub.mode") != "subscribe"
@@ -27,9 +29,9 @@ def verify(request: Request):
     return PlainTextResponse(q.get("hub.challenge", ""))
 
 
-async def signed(request: Request, process):
+async def signed(request: Request, process, *, failure_detail: str = "Processing failed"):
     body = await request.body()
-    secret = os.environ["META_APP_SECRET"]
+    secret = signing_secret()
     signature = "sha256=" + hmac.digest(secret.encode(), body, "sha256").hex()
     if not secret or not hmac.compare_digest(
         signature, request.headers.get("x-hub-signature-256", "")
@@ -44,7 +46,7 @@ async def signed(request: Request, process):
             exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
         )
         log.error("Webhook failure: %s status=%s", type(exc).__name__, status)
-        raise HTTPException(503, "Processing failed") from None
+        raise HTTPException(503, failure_detail) from None
     return {"ok": True}
 
 
@@ -55,7 +57,7 @@ def create_webhook(
 
     @asynccontextmanager
     async def lifespan(app):
-        load_dotenv(db.parent / ".env", encoding="utf-8-sig")
+        load_local_env(db.parent)
         setup(db)
         yield
 
@@ -66,16 +68,13 @@ def create_webhook(
 
     def process(payload):
         cfg = configuration()
-        for entry in payload.get("entry", []):
-            for change in entry["changes"]:
-                value = change["value"]
-                line = value.get("metadata", {}).get("phone_number_id")
-                if not line:
-                    continue
-                if status_handler and value.get("statuses"):
-                    status_handler(db, cfg, line, value["statuses"])
-                for msg in value.get("messages", []):
-                    handle(db, cfg, line, msg, gateway())
+        for batch in message_batches(payload):
+            if not batch.line:
+                continue
+            if status_handler and batch.value.get("statuses"):
+                status_handler(db, cfg, batch.line, batch.value["statuses"])
+            for msg in batch.messages:
+                handle(db, cfg, batch.line, msg, gateway())
 
     @application.post("/webhook")
     async def receive(request: Request):

@@ -62,6 +62,14 @@ Both entry points normalize WhatsApp input and call one application turn. The ap
 
 SQL adapters share conversation queries. SQLite claims the event under an immediate write transaction. PostgreSQL admits work to the outbox separately and claims the turn under the worker's conversation session lock. Both modes commit the event claim, order writes, and staged reply together before sending. [Business rules and open decisions](business-rules.md)
 
+## Infrastructure integration decisions
+
+Both webhook entry points use the same GET verification, signed-body decoding, and lazy change parsing. Standalone processes messages inline. Cloud commits admission per change and retains the existing raw WhatsApp message inside each outbox row so pending work can survive an image change. The PostgreSQL outbox adapter owns the SQL for admission locks, publication, and worker coordination. Cloud role orchestration owns when those operations run.
+
+Standalone and cloud worker composition supply Meta messaging, transcription, and the optional Groq interpreter to the shared turn. The runtime reads settings at the operation that needs them, with standalone dotenv loading during startup. Cloud receipt, publication, and work each load their own settings. Shared ingress diagnostics log exception types and HTTP status codes without request bodies or provider error text. Meta retains its 20-second timeout, transcription 40 seconds, Groq proposals 6 seconds, and task submission 8 seconds. Existing queue replay handles task submission failures, and ambiguous Meta delivery remains recorded as uncertain.
+
+SQLite and PostgreSQL run the same storage contract assertions for rollback, reply staging, and the separate delivery update.
+
 ## Validation and rollout gates
 
 1. Run focused checks for each change, then the affected complete suites using [CI](../.github/workflows/ci.yml) and the [technical guide](technique.md#recette-reproductible-sans-déploiement). Require separate evidence for standalone, PostgreSQL with restricted roles, Terraform mocked plans, and both network-disabled images whenever the package, storage or deployment boundary changes.

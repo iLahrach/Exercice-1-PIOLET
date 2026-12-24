@@ -1,125 +1,92 @@
 """Durable receipt, publication and domain-specific consumers."""
 
 import json
-import os
-from uuid import uuid4
+from functools import partial
+from uuid import UUID
 
-from piolet.application.turns import process_turn
+from piolet.application.interpretation import interpret as resolve_intent
+from piolet.application.turns import Messaging, Transcriber, process_turn
+from piolet.infrastructure.groq import propose
+from piolet.infrastructure.meta import Gateway
 from piolet.infrastructure.order_sql import SqlOrders
 from piolet.infrastructure.turn_sql import SqlTurnEvents
-from piolet.infrastructure.voice import Gateway
-from piolet.intent import interpret
-from piolet.interfaces.messages import incoming
+from piolet.infrastructure.voice import TranscribingGateway, transcribe
+from piolet.interfaces.messages import incoming, message_batches, supported
 
 from . import transport
-from .db import connect
+from .config import routing
+from .db import Database, connect
+from .outbox import Outbox
 
-
-def routing():
-    line = os.environ["WHATSAPP_PHONE_NUMBER_ID"]
-    if not line.isdigit():
-        raise ValueError("Missing WhatsApp line")
-    return {line: "orders"}
-
-
-def queue(db, event, channel, body):
-    db.execute(
-        """INSERT INTO outbox(token,event,channel,body) VALUES(?,?,?,?::jsonb)
-                 ON CONFLICT(event) DO NOTHING""",
-        (uuid4(), event, channel, json.dumps(body)),
-    )
+interpret = partial(resolve_intent, provider=propose)
 
 
 def ingest(payload):
     routes = routing()
-    for entry in payload.get("entry", []):
-        for change in entry["changes"]:
-            value = change["value"]
-            line = value.get("metadata", {}).get("phone_number_id")
-            domain = routes.get(line)
-            if not domain:
-                continue
-            with connect(domain) as db, db:
-                for msg in value.get("messages", []):
-                    if msg["type"] not in (("text", "audio")):
-                        continue
-                    channel = line + ":" + msg["from"]
-                    # Serialize admission so sequence order agrees with commit order.
-                    db.execute(
-                        "SELECT pg_advisory_xact_lock(hashtextextended(?,0))",
-                        (channel,),
-                    )
-                    queue(
-                        db, line + ":" + msg["id"], channel, {"line": line, "msg": msg}
+    for batch in message_batches(payload):
+        line = batch.line
+        if line is None:
+            continue
+        domain = routes.get(line)
+        if not domain:
+            continue
+        with connect(domain) as db, db:
+            outbox = Outbox(db)
+            for msg in batch.messages:
+                if supported(msg["type"]):
+                    outbox.admit(
+                        line + ":" + msg["id"], line + ":" + msg["from"],
+                        {"line": line, "msg": msg},
                     )
 
 
 def publish(domain, submit=transport.enqueue):
-    # Only the head of each conversation may be scheduled. Recover lost tasks
-    # after 15 minutes. Stop after three publication cycles for operator review.
     with connect(domain) as db:
+        outbox = Outbox(db)
         for _ in range(12):
             with db:
-                row = db.execute("""SELECT token,attempts FROM outbox o WHERE finished IS NULL
-                    AND attempts<3 AND (published IS NULL OR published<now()-interval '15 minutes')
-                    AND NOT EXISTS (SELECT FROM outbox prev WHERE prev.channel=o.channel
-                      AND prev.seq<o.seq AND prev.finished IS NULL)
-                    ORDER BY seq LIMIT 1 FOR UPDATE SKIP LOCKED""").fetchone()
+                row = outbox.next_publication()
                 if not row:
                     break
                 token, attempt = row
                 submit(domain, token, attempt)
-                db.execute(
-                    "UPDATE outbox SET published=now(),attempts=attempts+1 WHERE token=?",
-                    (token,),
-                )
-        return db.execute("""SELECT count(*) FROM outbox WHERE finished IS NULL
-                           AND created<now()-interval '10 minutes'""").fetchone()[0]
+                outbox.mark_published(token)
+        return outbox.stalled()
 
 
-def shop(db, event, line, msg, gateway):
+def shop(
+    db: Database, events: SqlTurnEvents, line: str, msg: dict,
+    gateway: Messaging, transcriber: Transcriber,
+) -> None:
     message = incoming(line, msg)
     if message is None:
         raise ValueError("Unsupported admitted message")
     orders = SqlOrders(db, line + ":" + message.sender)
-    process_turn(
-        message, orders, SqlTurnEvents(db, event), gateway,
-        lambda audio: gateway.transcribe(audio), interpret,
-    )
+    process_turn(message, orders, events, gateway, transcriber, interpret)
 
 
-def work(domain, token, gateway=None):
+def work(domain: str, token: UUID, gateway: TranscribingGateway | None = None) -> None:
     with connect(domain) as db:
-        # Session lock spans commits and the network call. Closing the connection
-        # releases it even when the process dies.
-        row = db.execute(
-            "SELECT channel FROM outbox WHERE token=? AND finished IS NULL", (token,)
-        ).fetchone()
-        if not row:
-            return
-        key = row[0]
-        db.execute("SELECT pg_advisory_lock(hashtextextended(?,1))", (key,))
-        row = db.execute(
-            """SELECT event,body FROM outbox o WHERE token=? AND finished IS NULL
-            AND NOT EXISTS (SELECT FROM outbox prev WHERE prev.channel=o.channel
-            AND prev.seq<o.seq AND prev.finished IS NULL)""",
-            (token,),
-        ).fetchone()
+        outbox = Outbox(db)
+        row = outbox.lock_head(token)
         if not row:
             return
         event, body = row
         if routing().get(body["line"]) != domain:
             raise ValueError("Line changed")
-        prior = db.execute("SELECT state FROM events WHERE id=?", (event,)).fetchone()
-        if prior and prior[0] == "sending":
+        events = SqlTurnEvents(db, event)
+        prior = events.state()
+        if prior == "sending":
             # A crash may have happened after Meta accepted the request.
-            db.execute("UPDATE events SET state='uncertain' WHERE id=?", (event,))
+            events.set_delivery("uncertain")
             print(
                 json.dumps(
                     {"event": "delivery_error", "severity": "ERROR", "domain": domain}
                 ),
                 flush=True,
             )
-        elif not prior or prior[0] == "queued":
-            shop(db, event, body["line"], body["msg"], gateway or Gateway())
-        db.execute("UPDATE outbox SET finished=now(),body=NULL WHERE token=?", (token,))
+        elif prior is None or prior == "queued":
+            messaging = Gateway() if gateway is None else gateway
+            speech = transcribe if gateway is None else gateway.transcribe
+            shop(db, events, body["line"], body["msg"], messaging, speech)
+        outbox.finish(token)

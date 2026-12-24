@@ -1,17 +1,13 @@
 """Separate ASGI entry points for Cloud Run. No local .env or database."""
 
-import hmac
 import json
-import os
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
-from starlette.concurrency import run_in_threadpool
-
-from piolet.interfaces.whatsapp import verify
+from piolet.interfaces.whatsapp import signed, verify
 
 from . import pipeline
-from .db import DOMAINS
+from .config import DOMAINS, worker_domain
 
 
 def service():
@@ -26,18 +22,7 @@ webhook.get("/webhook")(verify)
 
 @webhook.post("/webhook")
 async def receive(request: Request):
-    raw = await request.body()
-    secret = os.environ["META_APP_SECRET"]
-    expected = "sha256=" + hmac.digest(secret.encode(), raw, "sha256").hex()
-    if not secret or not hmac.compare_digest(
-        expected, request.headers.get("x-hub-signature-256", "")
-    ):
-        raise HTTPException(403)
-    try:
-        await run_in_threadpool(pipeline.ingest, json.loads(raw))
-    except Exception:  # noqa: BLE001 -- never expose signed bodies or provider errors
-        raise HTTPException(503, "Receipt failed") from None
-    return {"ok": True}
+    return await signed(request, pipeline.ingest, failure_detail="Receipt failed")
 
 
 @publisher.post("/publish")
@@ -67,15 +52,17 @@ def publish():
 
 @worker.post("/work")
 def work(token: dict):
+    domain = None
     try:
-        pipeline.work(os.environ["DOMAIN"], UUID(token["token"]))
+        domain = worker_domain()
+        pipeline.work(domain, UUID(token["token"]))
     except Exception:  # noqa: BLE001 -- never expose signed bodies or provider errors
         print(
             json.dumps(
                 {
                     "event": "task_error",
                     "severity": "ERROR",
-                    "domain": os.getenv("DOMAIN"),
+                    "domain": domain if domain in DOMAINS else None,
                 }
             ),
             flush=True,

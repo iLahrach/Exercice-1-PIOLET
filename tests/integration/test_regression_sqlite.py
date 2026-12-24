@@ -11,7 +11,8 @@ from threading import Barrier
 from unittest.mock import Mock, patch
 
 from piolet import service
-from piolet.infrastructure.sqlite import setup
+from piolet.infrastructure.sqlite import SQLiteTurnEvents, connect, setup
+from tests.fixtures.turn_storage import check_turn_storage, observe_turn
 
 
 class Interrupted(BaseException):
@@ -38,6 +39,16 @@ class SQLiteTurns(unittest.TestCase):
     def sql(self, query):
         with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute(query).fetchall()
+
+    def test_turn_storage_contract(self):
+        event = "storage-contract-event"
+
+        def observe():
+            with connect(self.path) as db:
+                return observe_turn(db, event)
+
+        with connect(self.path) as db:
+            check_turn_storage(self, db, SQLiteTurnEvents(db, event), observe)
 
     def test_invalid_quantity_preserves_open_quote_and_rounds_valid_area(self):
         self.turn("quote", "7 m2 STD")

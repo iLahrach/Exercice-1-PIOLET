@@ -5,9 +5,16 @@ from collections.abc import Iterator
 from contextlib import closing, contextmanager
 from pathlib import Path
 
+from piolet.application.turns import DeliveryState
 from piolet.domain.catalog import PRODUCTS
 
-from .turn_sql import DeliveryState, SqlTurnEvents
+from .turn_sql import SqlTurnEvents
+
+
+@contextmanager
+def connect(path: Path) -> Iterator[sqlite3.Connection]:
+    with closing(sqlite3.connect(path)) as db:
+        yield db
 
 
 class SQLiteTurnEvents(SqlTurnEvents):
@@ -54,7 +61,7 @@ def migrate(db: sqlite3.Connection) -> None:
 
 
 def setup(path: Path) -> None:
-    with closing(sqlite3.connect(path)) as db, db:
+    with connect(path) as db, db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS stock(sku TEXT PRIMARY KEY,n INTEGER CHECK(n>=0));
         CREATE TABLE IF NOT EXISTS quotes(chat TEXT PRIMARY KEY,version INTEGER,sku TEXT,n INTEGER,state TEXT);

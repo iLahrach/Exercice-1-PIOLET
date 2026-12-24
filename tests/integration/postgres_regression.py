@@ -13,7 +13,9 @@ from fastapi.testclient import TestClient
 
 from cloud import api, pipeline
 from cloud.db import connect
+from piolet.infrastructure.turn_sql import SqlTurnEvents
 from tests.fixtures.postgres import restricted
+from tests.fixtures.turn_storage import check_turn_storage, observe_turn
 
 
 def message(event, text, sender="buyer-a"):
@@ -56,6 +58,16 @@ class PostgresTurns(unittest.TestCase):
         token = self.token(event)
         with patch.object(pipeline, "connect", restricted("work")):
             pipeline.work("orders", token, gateway or self.gateway)
+
+    def test_turn_storage_contract(self):
+        event = "storage-contract-event"
+
+        def observe():
+            with connect("orders") as db:
+                return observe_turn(db, event)
+
+        with restricted("work")("orders") as db:
+            check_turn_storage(self, db, SqlTurnEvents(db, event), observe)
 
     def test_later_bad_change_preserves_prior_commit_and_replay_deduplicates(self):
         good = change(message("batch-first", "Catalogue"))

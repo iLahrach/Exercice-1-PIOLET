@@ -1,18 +1,18 @@
 """Groq adapter for optional intent proposals."""
 
 import logging
-import os
 
 import httpx
 
 from piolet.application.interpretation import Proposal
+from piolet.config import groq_key
 
 log = logging.getLogger("uvicorn.error")
 
 
 def propose(text: str, awaiting_format: bool) -> str | None:
     # No customer identifiers, database records or past messages in this request.
-    key = os.getenv("GROQ_API_KEY")
+    key = groq_key()
     if not key:
         return None
     try:

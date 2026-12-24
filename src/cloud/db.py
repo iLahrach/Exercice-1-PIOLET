@@ -1,6 +1,5 @@
 """PostgreSQL transactions and idempotent schema bootstrap. No implicit SQLite fallback."""
 
-import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -8,7 +7,7 @@ import psycopg
 
 from piolet.domain.catalog import PRODUCTS
 
-DOMAINS = ("orders",)
+from .config import DOMAINS, postgres_settings
 
 
 class Database:
@@ -31,13 +30,12 @@ class Database:
 
 @contextmanager
 def connect(domain):
-    if domain not in DOMAINS:
-        raise ValueError("Unknown domain")
+    settings = postgres_settings(domain)
     options = {}
-    if os.environ.get("SQL_CONNECTION"):
-        options.update(host="/cloudsql/" + os.environ["SQL_CONNECTION"], dbname=domain)
+    if settings.connection:
+        options.update(host="/cloudsql/" + settings.connection, dbname=domain)
     with psycopg.connect(
-        os.environ[domain.upper() + "_DSN"],
+        settings.dsn,
         autocommit=True,
         connect_timeout=8,
         **options,

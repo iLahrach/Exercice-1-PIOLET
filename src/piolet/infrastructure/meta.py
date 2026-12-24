@@ -1,19 +1,22 @@
 """Outbound WhatsApp Graph API adapter."""
 
 import logging
-import os
 
 import httpx
 
+from piolet.config import graph_settings, whatsapp_token
+
 log = logging.getLogger("uvicorn.error")
+TIMEOUT_SECONDS = 20
 
 
 class Gateway:
     def graph(self, method, route, **kwargs):
-        url = f"https://graph.facebook.com/{os.environ['GRAPH_VERSION']}/{route}"
-        headers = {"Authorization": "Bearer " + os.environ["WHATSAPP_TOKEN"]}
+        settings = graph_settings()
+        url = f"https://graph.facebook.com/{settings.version}/{route}"
+        headers = {"Authorization": "Bearer " + settings.token}
         return (
-            httpx.request(method, url, headers=headers, timeout=20, **kwargs)
+            httpx.request(method, url, headers=headers, timeout=TIMEOUT_SECONDS, **kwargs)
             .raise_for_status()
             .json()
         )
@@ -35,8 +38,8 @@ class Gateway:
             log.warning("Media URL rejected")
             raise ValueError("Unexpected media host")
         log.info("Downloading WhatsApp media")
-        headers = {"Authorization": "Bearer " + os.environ["WHATSAPP_TOKEN"]}
-        with httpx.stream("GET", url, headers=headers, timeout=20) as stream:
+        headers = {"Authorization": "Bearer " + whatsapp_token()}
+        with httpx.stream("GET", url, headers=headers, timeout=TIMEOUT_SECONDS) as stream:
             stream.raise_for_status()
             data = bytearray()
             for chunk in stream.iter_bytes():

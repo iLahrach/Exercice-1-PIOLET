@@ -2,11 +2,12 @@
 
 import base64
 import json
-import os
 from functools import lru_cache
 
 import google.auth
 from google.auth.transport.requests import AuthorizedSession
+
+from .config import task_settings
 
 
 @lru_cache
@@ -18,8 +19,8 @@ def session():
 
 
 def enqueue(domain, token, attempt):
-    root = os.environ["QUEUE_ROOT"] + "/queues/piolet-" + domain
-    url = os.environ[domain.upper() + "_URL"]
+    settings = task_settings(domain)
+    root, url = settings.queue, settings.url
     task = {
         "name": f"{root}/tasks/t-{token}-{attempt}",
         "httpRequest": {
@@ -30,7 +31,7 @@ def enqueue(domain, token, attempt):
                 json.dumps({"token": str(token)}).encode()
             ).decode(),
             "oidcToken": {
-                "serviceAccountEmail": os.environ[domain.upper() + "_CALLER"],
+                "serviceAccountEmail": settings.caller,
                 "audience": url,
             },
         },

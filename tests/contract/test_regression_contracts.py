@@ -152,8 +152,45 @@ class CloudRoleContracts(unittest.TestCase):
                 (failure.status_code, failure.json()), (503, {"detail": "Publication failed"})
             )
 
+    def test_receipt_validates_its_route_without_loading_worker_settings(self):
+        body = b'{"entry":[]}'
+        signature = hmac.digest(b"fixture", body, "sha256").hex()
+        with (
+            patch.dict(os.environ, {"META_APP_SECRET": "fixture"}, clear=True),
+            TestClient(api.webhook) as client,
+        ):
+            headers = {"x-hub-signature-256": "sha256=" + signature}
+            for line in ("invalid", "1000"):
+                os.environ["WHATSAPP_PHONE_NUMBER_ID"] = line
+                response = client.post("/webhook", content=body, headers=headers)
+                self.assertEqual(response.status_code, 503 if line == "invalid" else 200)
+
 
 class AdapterContracts(unittest.TestCase):
+    def test_local_startup_loads_bom_dotenv_and_keeps_environment_precedence(self):
+        home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (home / ".env").write_text(
+            "VERIFY_TOKEN=file-token\nMETA_APP_SECRET=fixture\n"
+            "WHATSAPP_PHONE_NUMBER_ID=1000\n",
+            encoding="utf-8-sig",
+        )
+        with (
+            patch.dict(os.environ, {"VERIFY_TOKEN": "process-token"}, clear=True),
+            TestClient(webhook.build(home)) as client,
+        ):
+            response = client.get("/webhook", params={
+                "hub.mode": "subscribe",
+                "hub.verify_token": "process-token",
+                "hub.challenge": "0042",
+            })
+            self.assertEqual((response.status_code, response.text), (200, "0042"))
+            body = b'{"entry":[]}'
+            signature = hmac.digest(b"fixture", body, "sha256").hex()
+            self.assertEqual(client.post("/webhook", content=body, headers={
+                "x-hub-signature-256": "sha256=" + signature,
+            }).status_code, 200)
+            self.assertTrue((home / "orders.db").is_file())
+
     def test_voice_provider_precedence_and_french_transcription(self):
         for settings, expected_url, model, key in (
             (
