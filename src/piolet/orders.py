@@ -1,9 +1,9 @@
 """Compatibility entry points for previous order module callers."""
 
 from .application.orders import apply_intent
+from .domain.commands import Intent
 from .infrastructure.order_sql import Connection, SqlOrders
 from .infrastructure.sqlite import migrate
-from .domain.commands import Intent
 
 __all__ = ["migrate", "order"]
 

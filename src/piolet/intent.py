@@ -1,6 +1,7 @@
 """Compatibility entry points wired to the Groq proposal adapter."""
 
-from .application.interpretation import Proposal, interpret as resolve_intent, validated_proposal
+from .application.interpretation import Proposal, validated_proposal
+from .application.interpretation import interpret as resolve_intent
 from .domain.commands import Intent
 from .infrastructure.groq import propose as groq_proposal
 

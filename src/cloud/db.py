@@ -2,12 +2,19 @@
 
 from contextlib import contextmanager
 from pathlib import Path
+from typing import TypedDict
 
 import psycopg
 
 from piolet.domain.catalog import PRODUCTS
 
-from .config import DOMAINS, postgres_settings
+from .config import DOMAINS as DOMAINS
+from .config import postgres_settings
+
+
+class SocketOptions(TypedDict, total=False):
+    host: str
+    dbname: str
 
 
 class Database:
@@ -31,9 +38,9 @@ class Database:
 @contextmanager
 def connect(domain):
     settings = postgres_settings(domain)
-    options = {}
+    options: SocketOptions = {}
     if settings.connection:
-        options.update(host="/cloudsql/" + settings.connection, dbname=domain)
+        options = {"host": "/cloudsql/" + settings.connection, "dbname": domain}
     with psycopg.connect(
         settings.dsn,
         autocommit=True,
@@ -49,9 +56,7 @@ def migrate(domain):
     with connect(domain) as db, db:
         db.execute("SELECT pg_advisory_xact_lock(76001)")
         for name in ("common", domain):
-            db.conn.execute(
-                Path(__file__).with_name(name + ".sql").read_text(encoding="utf8")
-            )
+            db.conn.execute(Path(__file__).with_name(name + ".sql").read_text(encoding="utf8"))
         if domain == "orders":
             for sku, product in PRODUCTS.items():
                 db.execute(

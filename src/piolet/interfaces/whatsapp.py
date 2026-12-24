@@ -42,17 +42,13 @@ async def signed(request: Request, process, *, failure_detail: str = "Processing
         await run_in_threadpool(process, json.loads(body))
         log.info("Webhook processing complete")
     except Exception as exc:
-        status = (
-            exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
-        )
+        status = exc.response.status_code if isinstance(exc, httpx.HTTPStatusError) else None
         log.error("Webhook failure: %s status=%s", type(exc).__name__, status)
         raise HTTPException(503, failure_detail) from None
     return {"ok": True}
 
 
-def create_webhook(
-    name, db, setup, configuration, handle, gateway, status_handler=None
-):
+def create_webhook(name, db, setup, configuration, handle, gateway, status_handler=None):
     """One application per process, with a private config directory and SQLite file."""
 
     @asynccontextmanager

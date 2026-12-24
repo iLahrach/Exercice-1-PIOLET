@@ -8,6 +8,8 @@ from pydantic import BaseModel
 
 from .catalog import normalize
 
+ProductIntent = Literal["STD", "HYD", "MINI", "wet", "none"]
+
 
 class Intent(BaseModel):
     tool: Literal[
@@ -22,7 +24,7 @@ class Intent(BaseModel):
         "invalid",
         "delivery",
     ]
-    product: Literal["STD", "HYD", "MINI", "wet", "none"] = "none"
+    product: ProductIntent = "none"
     quantity: str | None = None
     area: bool = False
     number: int | None = None
@@ -61,9 +63,7 @@ def parse(text: str) -> Intent | UnresolvedIntent:
         return Intent(tool="delivery")
     if re.search(r"\b(horaires?|adresse|garantie|meteo)\b", s):
         return Intent(tool="unknown")
-    if re.search(
-        r"\b(mes (?:anciens )?(devis|commandes)|historique|mon (?:dernier )?devis)\b", s
-    ):
+    if re.search(r"\b(mes (?:anciens )?(devis|commandes)|historique|mon (?:dernier )?devis)\b", s):
         return Intent(tool="history")
     detail = re.search(r"\bdevis *(?:(?:numero|n|no) *)?(\d{1,9})\b", s)
     if detail:
@@ -74,15 +74,12 @@ def parse(text: str) -> Intent | UnresolvedIntent:
         return Intent(tool="help")
 
     nums = re.findall(r"(?<!\w)\d+(?:[.,]\d+)?", s)
-    options = [
-        k
-        for k, pattern in {
-            "STD": r"\b(std|standards?)\b",
-            "HYD": r"\b(hyd|grands?|grandes?)\b",
-            "MINI": r"\b(mini|compactes?|compacts?|petit[es]*)\b",
-        }.items()
-        if re.search(pattern, s)
-    ]
+    patterns: dict[ProductIntent, str] = {
+        "STD": r"\b(std|standards?)\b",
+        "HYD": r"\b(hyd|grands?|grandes?)\b",
+        "MINI": r"\b(mini|compactes?|compacts?|petit[es]*)\b",
+    }
+    options = [product for product, pattern in patterns.items() if re.search(pattern, s)]
     wet = bool(re.search(r"\bhydrofuges?\b", s))
     if (
         len(options) > 1
@@ -95,7 +92,7 @@ def parse(text: str) -> Intent | UnresolvedIntent:
         return Intent(tool="invalid")
     amount = nums[0].replace(",", ".") if nums else None
     area = "m2" in s
-    product = options[0] if options else ("wet" if wet else "none")
+    product: ProductIntent = options[0] if options else ("wet" if wet else "none")
     if (
         product != "none"
         or re.search(r"\b(plaques?|pieces?|m2)\b", s)

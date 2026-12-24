@@ -35,7 +35,8 @@ def ingest(payload):
             for msg in batch.messages:
                 if supported(msg["type"]):
                     outbox.admit(
-                        line + ":" + msg["id"], line + ":" + msg["from"],
+                        line + ":" + msg["id"],
+                        line + ":" + msg["from"],
                         {"line": line, "msg": msg},
                     )
 
@@ -55,8 +56,12 @@ def publish(domain, submit=transport.enqueue):
 
 
 def shop(
-    db: Database, events: SqlTurnEvents, line: str, msg: dict,
-    gateway: Messaging, transcriber: Transcriber,
+    db: Database,
+    events: SqlTurnEvents,
+    line: str,
+    msg: dict,
+    gateway: Messaging,
+    transcriber: Transcriber,
 ) -> None:
     message = incoming(line, msg)
     if message is None:
@@ -80,9 +85,7 @@ def work(domain: str, token: UUID, gateway: TranscribingGateway | None = None) -
             # A crash may have happened after Meta accepted the request.
             events.set_delivery("uncertain")
             print(
-                json.dumps(
-                    {"event": "delivery_error", "severity": "ERROR", "domain": domain}
-                ),
+                json.dumps({"event": "delivery_error", "severity": "ERROR", "domain": domain}),
                 flush=True,
             )
         elif prior is None or prior == "queued":

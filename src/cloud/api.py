@@ -4,6 +4,7 @@ import json
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Request
+
 from piolet.interfaces.whatsapp import signed, verify
 
 from . import pipeline

@@ -13,7 +13,6 @@ from pathlib import Path, PurePosixPath
 
 from .index import Import, Inventory, Module, Symbol, parse, source_path, tracked_paths
 
-
 CACHE_NAME = ".code-index.json"
 CACHE_VERSION = [1, *sys.version_info[:3]]
 
@@ -62,9 +61,15 @@ def restore(entry: dict, path: str, digest: str) -> Module | None:
 def write_cache(path: Path, entries: dict) -> bool:
     temporary = None
     try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".code-index-", delete=False) as stream:
+        with tempfile.NamedTemporaryFile(
+            dir=path.parent, prefix=".code-index-", delete=False
+        ) as stream:
             temporary = Path(stream.name)
-            stream.write(json.dumps({"version": CACHE_VERSION, "files": entries}, separators=(",", ":")).encode())
+            stream.write(
+                json.dumps(
+                    {"version": CACHE_VERSION, "files": entries}, separators=(",", ":")
+                ).encode()
+            )
         os.replace(temporary, path)
         return True
     except OSError:
@@ -97,7 +102,11 @@ def scan(cwd: Path) -> tuple[Path, Inventory]:
             inventory.digests[name] = digest
             inventory.modules.append(module)
         except (OSError, ValueError, SyntaxError, tokenize.TokenError) as error:
-            reason = f" line {error.lineno}" if isinstance(error, SyntaxError) and error.lineno else ""
+            reason = (
+                f" line {error.lineno}" if isinstance(error, SyntaxError) and error.lineno else ""
+            )
             inventory.unavailable.append(f"{path} ({type(error).__name__}{reason})")
-    inventory.cache_available = (entries == previous and cache.is_file() and not cache.is_symlink()) or write_cache(cache, entries)
+    inventory.cache_available = (
+        entries == previous and cache.is_file() and not cache.is_symlink()
+    ) or write_cache(cache, entries)
     return root, inventory

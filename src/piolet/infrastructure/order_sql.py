@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any, Protocol
 
 from piolet.application.order_store import HistoryEntry
-from piolet.domain.quotations import Draft, Quote, QuoteState, Quotation
+from piolet.domain.quotations import Draft, Quotation, Quote, QuoteState
 
 
 class Cursor(Protocol):
@@ -71,10 +71,12 @@ class SqlOrders:
         return self.db.execute("SELECT n FROM stock WHERE sku=?", (sku,)).fetchone()[0]
 
     def reserve_stock(self, quote: Quote) -> bool:
-        return bool(self.db.execute(
-            "UPDATE stock SET n=n-? WHERE sku=? AND n>=?",
-            (quote.count, quote.sku, quote.count),
-        ).rowcount)
+        return bool(
+            self.db.execute(
+                "UPDATE stock SET n=n-? WHERE sku=? AND n>=?",
+                (quote.count, quote.sku, quote.count),
+            ).rowcount
+        )
 
     def record_sale(self, quote: Quote) -> None:
         self.db.execute(

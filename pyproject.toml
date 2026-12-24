@@ -11,7 +11,7 @@ dependencies = [
     "fastapi==0.168.4",
     "httpx==0.29.0",
     "pydantic==2.14.4",
-    "python-dotenv==1.2.1",
+    "python-dotenv==1.2.2",
     "starlette==1.11.2",
     "uvicorn==0.58.0",
 ]
@@ -34,3 +34,31 @@ namespaces = false
 
 [tool.setuptools.package-data]
 cloud = ["*.sql"]
+
+[dependency-groups]
+quality = ["coverage==7.13.4", "mypy==2.1.0", "ruff==0.17.8"]
+audit = ["pip-audit==2.10.0"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["build"]
+src = ["src", "."]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.13"
+files = ["src"]
+check_untyped_defs = true
+warn_unused_ignores = true
+
+[tool.coverage.run]
+branch = true
+source_pkgs = ["piolet", "cloud"]
+
+[tool.coverage.report]
+fail_under = 81
+precision = 2
+skip_covered = true

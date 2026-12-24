@@ -24,9 +24,9 @@ class SQLiteTurnEvents(SqlTurnEvents):
         super().__init__(db, event)
 
     def recorded(self) -> bool:
-        return self.db.execute(
-            "SELECT 1 FROM events WHERE id=?", (self.event,)
-        ).fetchone() is not None
+        return (
+            self.db.execute("SELECT 1 FROM events WHERE id=?", (self.event,)).fetchone() is not None
+        )
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -35,9 +35,11 @@ class SQLiteTurnEvents(SqlTurnEvents):
             yield
 
     def claim(self) -> bool:
-        return bool(self.db.execute(
-            "INSERT OR IGNORE INTO events VALUES(?,'ignored',NULL)", (self.event,)
-        ).rowcount)
+        return bool(
+            self.db.execute(
+                "INSERT OR IGNORE INTO events VALUES(?,'ignored',NULL)", (self.event,)
+            ).rowcount
+        )
 
     def set_delivery(self, state: DeliveryState) -> None:
         with self.db:
@@ -57,7 +59,6 @@ def migrate(db: sqlite3.Connection) -> None:
             "INSERT OR IGNORE INTO history VALUES(?,?,?,?,?,?)",
             (chat, version, sku, n, PRODUCTS[sku][2] * n, state),
         )
-
 
 
 def setup(path: Path) -> None:

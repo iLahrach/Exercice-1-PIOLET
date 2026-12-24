@@ -29,9 +29,7 @@ class Webhook(unittest.TestCase):
         )
         self.gateway = Mock()
         self.gateway.send.return_value = "provider-id"
-        self.client = self.enterContext(
-            TestClient(build(self.home, lambda: self.gateway))
-        )
+        self.client = self.enterContext(TestClient(build(self.home, lambda: self.gateway)))
         self.db = self.enterContext(closing(sqlite3.connect(self.home / "orders.db")))
 
     def send(self, kind, mid="event", line="1000", signed=True, **fields):
@@ -63,28 +61,19 @@ class Webhook(unittest.TestCase):
         self.send("document")
         self.assertFalse(self.gateway.mock_calls)
         tables = {
-            r[0]
-            for r in self.db.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'"
-            )
+            r[0] for r in self.db.execute("SELECT name FROM sqlite_master WHERE type='table'")
         }
         self.assertIn("stock", tables)
         self.assertFalse(
-            tables.intersection(
-                {"inbox", "rx", "persons", "deliveries", "clinic_settings"}
-            )
+            tables.intersection({"inbox", "rx", "persons", "deliveries", "clinic_settings"})
         )
 
     def test_voice_then_text(self):
-        self.gateway.transcribe.return_value = (
-            "Il me faut cinq plaques hydrofuges grand format."
-        )
+        self.gateway.transcribe.return_value = "Il me faut cinq plaques hydrofuges grand format."
         self.send("audio", audio={"id": "recording"})
         self.assertIn("74,00", self.gateway.send.call_args.args[2])
         for _ in range(2):
             self.send("text", mid="confirmation", text={"body": "Je valide le devis 1"})
         self.assertEqual(self.gateway.send.call_count, 2)
-        self.assertEqual(
-            self.db.execute("SELECT n FROM stock WHERE sku='HYD'").fetchone(), (7,)
-        )
+        self.assertEqual(self.db.execute("SELECT n FROM stock WHERE sku='HYD'").fetchone(), (7,))
         self.assertEqual(self.db.execute("SELECT count(*) FROM sales").fetchone(), (1,))

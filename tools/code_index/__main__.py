@@ -31,29 +31,43 @@ def bounded(maximum: int, minimum: int = 1):
 
 
 def parser() -> argparse.ArgumentParser:
-    cli = argparse.ArgumentParser(description="Discover tracked Python source without importing it.")
+    cli = argparse.ArgumentParser(
+        description="Discover tracked Python source without importing it."
+    )
     commands = cli.add_subparsers(dest="command", required=True)
     build = commands.add_parser("build", help="show a fresh inventory, dependencies and metrics")
     search = commands.add_parser("search", help="find metadata by case-insensitive substring")
     search.add_argument("keyword")
     symbol = commands.add_parser("symbol", help="find an exact qualified name or dotted suffix")
     symbol.add_argument("name")
-    symbol.add_argument("--source", action="store_true", help="include source after all matching metadata")
-    symbol.add_argument("--max-lines", type=bounded(100), default=30, help="maximum source lines per match")
-    outline = commands.add_parser("outline", help="show symbols and imports for a repo-relative Python path")
+    symbol.add_argument(
+        "--source", action="store_true", help="include source after all matching metadata"
+    )
+    symbol.add_argument(
+        "--max-lines", type=bounded(100), default=30, help="maximum source lines per match"
+    )
+    outline = commands.add_parser(
+        "outline", help="show symbols and imports for a repo-relative Python path"
+    )
     outline.add_argument("path")
     status = commands.add_parser("status", help="refresh and show cache and inventory counts")
     deps = commands.add_parser("dependencies", help="show imports and bounded local expansion")
     refs = commands.add_parser("references", help="show explicit import sites and identifier leads")
     tests = commands.add_parser("tests", help="show probable associated test files")
-    context = commands.add_parser("context", help="rank declarations, local dependencies and test leads")
+    context = commands.add_parser(
+        "context", help="rank declarations, local dependencies and test leads"
+    )
     for command in (deps, refs, tests, context):
         command.add_argument("name")
     for command in (deps, context):
         command.add_argument("--depth", type=bounded(4, 0), default=1)
     for command in (build, status, search, symbol, outline, deps, refs, tests, context):
-        command.add_argument("--limit", type=bounded(100), default=12, help="maximum rows per result section")
-        command.add_argument("--max-chars", type=bounded(20000, 128), default=6000, help="stdout character budget")
+        command.add_argument(
+            "--limit", type=bounded(100), default=12, help="maximum rows per result section"
+        )
+        command.add_argument(
+            "--max-chars", type=bounded(20000, 128), default=6000, help="stdout character budget"
+        )
         command.add_argument("--json", action="store_true", help="emit structured rows as JSON")
     return cli
 
@@ -64,15 +78,26 @@ def metadata(module: Module, symbol: Symbol, relevance: str = "", **fields) -> R
         detail += f"  | {symbol.doc}"
     if relevance:
         detail += f"  [{relevance}]"
-    return Row(f"{module.path}:{symbol.start}-{symbol.end}  {symbol.kind} {symbol.name}{detail}",
-               path=module.path, start=symbol.start, end=symbol.end, kind=symbol.kind, name=symbol.name,
-               signature=symbol.signature, doc=symbol.doc, relevance=relevance, **fields)
+    return Row(
+        f"{module.path}:{symbol.start}-{symbol.end}  {symbol.kind} {symbol.name}{detail}",
+        path=module.path,
+        start=symbol.start,
+        end=symbol.end,
+        kind=symbol.kind,
+        name=symbol.name,
+        signature=symbol.signature,
+        doc=symbol.doc,
+        relevance=relevance,
+        **fields,
+    )
 
 
 def section(title: str, rows: list[str], limit: int) -> list[str]:
     rendered = [Row(f"{title} ({len(rows)})", section=title, total=len(rows)), *rows[:limit]]
     if len(rows) > limit:
-        rendered.append(Row(f"... {len(rows) - limit} more", omitted=len(rows) - limit, truncated=True))
+        rendered.append(
+            Row(f"... {len(rows) - limit} more", omitted=len(rows) - limit, truncated=True)
+        )
     return rendered
 
 
@@ -80,31 +105,57 @@ def overview(inventory: Inventory, limit: int) -> list[str]:
     modules = inventory.modules
     names = inventory.names
     production = {module.name for module in modules if not module.is_test}
-    imports = {module.name: {target for item in module.imports for target in item.targets(names)} for module in modules}
-    external = sorted({
-        item.base.partition(".")[0]
-        for module in modules for item in module.imports if inventory.import_kind(item) == "external"
-    })
+    imports = {
+        module.name: {target for item in module.imports for target in item.targets(names)}
+        for module in modules
+    }
+    external = sorted(
+        {
+            item.base.partition(".")[0]
+            for module in modules
+            for item in module.imports
+            if inventory.import_kind(item) == "external"
+        }
+    )
     return [
         f"{inventory.tracked_count} tracked paths; {len(modules)} Python modules; "
         f"{sum(len(module.symbols) - 1 for module in modules)} declarations",
         *section("Unavailable Python paths", inventory.unavailable, limit),
-        *section("Largest Python modules (physical lines)", [
-            f"{module.line_count:>5}  {module.path}" for module in
-            sorted(modules, key=lambda module: (-module.line_count, module.path))
-        ], limit),
-        *section("Most branch points (AST count)", [
-            f"{module.branches:>5}  {module.path}" for module in
-            sorted(modules, key=lambda module: (-module.branches, module.path))
-        ], limit),
-        *section("Resolved local imports", [
-            f"{name} -> {', '.join(sorted(targets))}" for name, targets in imports.items() if targets
-        ], limit),
+        *section(
+            "Largest Python modules (physical lines)",
+            [
+                f"{module.line_count:>5}  {module.path}"
+                for module in sorted(modules, key=lambda module: (-module.line_count, module.path))
+            ],
+            limit,
+        ),
+        *section(
+            "Most branch points (AST count)",
+            [
+                f"{module.branches:>5}  {module.path}"
+                for module in sorted(modules, key=lambda module: (-module.branches, module.path))
+            ],
+            limit,
+        ),
+        *section(
+            "Resolved local imports",
+            [
+                f"{name} -> {', '.join(sorted(targets))}"
+                for name, targets in imports.items()
+                if targets
+            ],
+            limit,
+        ),
         *section("External import roots", external, limit),
-        *section("Probable test relationships (test -> imported module)", [
-            f"{module.path} -> {', '.join(sorted(imports[module.name] & production)) or '(none found)'}"
-            for module in modules if module.is_test
-        ], limit),
+        *section(
+            "Probable test relationships (test -> imported module)",
+            [
+                f"{module.path} -> {', '.join(sorted(imports[module.name] & production)) or '(none found)'}"
+                for module in modules
+                if module.is_test
+            ],
+            limit,
+        ),
     ]
 
 
@@ -116,7 +167,9 @@ def outline(inventory: Inventory, path: str, limit: int) -> list[str]:
     return [
         metadata(module, module.symbols[0]),
         f"{module.line_count} physical lines; {module.branches} branch points",
-        *section("Declarations", [metadata(module, symbol) for symbol in module.symbols[1:]], limit),
+        *section(
+            "Declarations", [metadata(module, symbol) for symbol in module.symbols[1:]], limit
+        ),
         *section("Imports", import_rows(inventory, module), limit),
     ]
 
@@ -133,13 +186,26 @@ def excerpts(root: Path, inventory: Inventory, found: list, max_lines: int) -> l
             try:
                 lines = source_lines(root, module.path, inventory.digests[module.path])
             except (OSError, ValueError):
-                rows.append(Row(f"Source unavailable for {module.path}; rerun the query",
-                                path=module.path, truncated=True))
+                rows.append(
+                    Row(
+                        f"Source unavailable for {module.path}; rerun the query",
+                        path=module.path,
+                        truncated=True,
+                    )
+                )
                 continue
-            rows.append(Row(f"Source {module.path}:{first}-{last}", path=module.path, start=first, end=last))
+            rows.append(
+                Row(f"Source {module.path}:{first}-{last}", path=module.path, start=first, end=last)
+            )
             for line in sorted(requested):
-                rows.append(Row(f"{line:>5} | {lines[line - 1]}",
-                                path=module.path, line=line, source=lines[line - 1]))
+                rows.append(
+                    Row(
+                        f"{line:>5} | {lines[line - 1]}",
+                        path=module.path,
+                        line=line,
+                        source=lines[line - 1],
+                    )
+                )
             shown.update(requested)
         omitted = symbol.end - last
         if omitted > 0:
@@ -150,37 +216,62 @@ def excerpts(root: Path, inventory: Inventory, found: list, max_lines: int) -> l
 def matches(root: Path, inventory: Inventory, args: argparse.Namespace) -> list[str]:
     if args.command == "search":
         keyword = args.keyword.casefold()
-        found = [(module, symbol) for module, symbol in declarations(inventory)
-                 if keyword in metadata(module, symbol).casefold()]
+        found = [
+            (module, symbol)
+            for module, symbol in declarations(inventory)
+            if keyword in metadata(module, symbol).casefold()
+        ]
     else:
         found = named(inventory, args.name)
     if not found:
         return []
-    reason = "keyword" if args.command == "search" else "qualified name" if found[0][1].name == args.name else "name suffix"
-    rows = section("Matches", [metadata(module, symbol, reason) for module, symbol in found], args.limit)
+    reason = (
+        "keyword"
+        if args.command == "search"
+        else "qualified name"
+        if found[0][1].name == args.name
+        else "name suffix"
+    )
+    rows = section(
+        "Matches", [metadata(module, symbol, reason) for module, symbol in found], args.limit
+    )
     if args.command == "symbol" and args.source:
-        rows.extend(excerpts(root, inventory, found[:args.limit], args.max_lines))
+        rows.extend(excerpts(root, inventory, found[: args.limit], args.max_lines))
     return rows
 
 
 def import_rows(inventory: Inventory, module: Module) -> list[Row]:
     names = inventory.names
     return [
-        Row(f"{module.path}:{item.line}  [{inventory.import_kind(item)}] {item.statement}",
-            path=module.path, line=item.line, statement=item.statement,
-            classification=inventory.import_kind(item), targets=sorted(item.targets(names)))
+        Row(
+            f"{module.path}:{item.line}  [{inventory.import_kind(item)}] {item.statement}",
+            path=module.path,
+            line=item.line,
+            statement=item.statement,
+            classification=inventory.import_kind(item),
+            targets=sorted(item.targets(names)),
+        )
         for item in sorted(module.imports, key=lambda item: item.line)
     ]
 
 
 def dependency_rows(inventory: Inventory, modules: list[Module], depth: int) -> list[Row]:
-    return [metadata(module, module.symbols[0], f"local import distance {distance}", distance=distance)
-            for module, distance in dependencies(inventory, modules, depth)]
+    return [
+        metadata(module, module.symbols[0], f"local import distance {distance}", distance=distance)
+        for module, distance in dependencies(inventory, modules, depth)
+    ]
 
 
 def test_rows(inventory: Inventory, found: list) -> list[Row]:
-    return [Row(f"{module.path}:{line}  [probable: {reason}]", path=module.path, line=line, relevance=reason)
-            for module, line, reason in probable_tests(inventory, found)]
+    return [
+        Row(
+            f"{module.path}:{line}  [probable: {reason}]",
+            path=module.path,
+            line=line,
+            relevance=reason,
+        )
+        for module, line, reason in probable_tests(inventory, found)
+    ]
 
 
 def related(inventory: Inventory, args: argparse.Namespace) -> list[str]:
@@ -188,15 +279,25 @@ def related(inventory: Inventory, args: argparse.Namespace) -> list[str]:
         ranked = ranked_context(inventory, args.name)
         if not ranked:
             return []
-        seeds = [(module, symbol) for module, symbol, _, _ in ranked[:min(3, args.limit)]]
+        seeds = [(module, symbol) for module, symbol, _, _ in ranked[: min(3, args.limit)]]
         roots = [module for module, _ in seeds]
         return [
-            *section("Ranked declarations", [
-                metadata(module, symbol, f"terms {', '.join(words)}", terms=words, score=score)
-                for module, symbol, words, score in ranked
-            ], args.limit),
-            *section("Local imports from top declarations", dependency_rows(inventory, roots, args.depth), args.limit),
-            *section("Probable tests for top declarations", test_rows(inventory, seeds), args.limit),
+            *section(
+                "Ranked declarations",
+                [
+                    metadata(module, symbol, f"terms {', '.join(words)}", terms=words, score=score)
+                    for module, symbol, words, score in ranked
+                ],
+                args.limit,
+            ),
+            *section(
+                "Local imports from top declarations",
+                dependency_rows(inventory, roots, args.depth),
+                args.limit,
+            ),
+            *section(
+                "Probable tests for top declarations", test_rows(inventory, seeds), args.limit
+            ),
         ]
     found = named(inventory, args.name)
     if args.command == "dependencies":
@@ -204,40 +305,74 @@ def related(inventory: Inventory, args: argparse.Namespace) -> list[str]:
         if not modules:
             return []
         return [
-            *section("Imports", [row for module in modules for row in import_rows(inventory, module)], args.limit),
-            *section("Local import expansion", dependency_rows(inventory, modules, args.depth), args.limit),
+            *section(
+                "Imports",
+                [row for module in modules for row in import_rows(inventory, module)],
+                args.limit,
+            ),
+            *section(
+                "Local import expansion",
+                dependency_rows(inventory, modules, args.depth),
+                args.limit,
+            ),
         ]
     if not found:
         return []
     if args.command == "tests":
         return section("Probable tests", test_rows(inventory, found), args.limit)
     reference_rows = [
-        Row(f"{module.path}:{line}  [{kind}] {symbol.name}",
-            path=module.path, line=line, relevance=kind, target=symbol.name)
-        for target, symbol in found for module in inventory.modules
+        Row(
+            f"{module.path}:{line}  [{kind}] {symbol.name}",
+            path=module.path,
+            line=line,
+            relevance=kind,
+            target=symbol.name,
+        )
+        for target, symbol in found
+        for module in inventory.modules
         for line, kind in sites(module, target, symbol)
     ]
-    reference_rows.sort(key=lambda row: (row.fields["relevance"] != "static import", row.fields["path"],
-                                         row.fields["line"], row.fields["target"]))
+    reference_rows.sort(
+        key=lambda row: (
+            row.fields["relevance"] != "static import",
+            row.fields["path"],
+            row.fields["line"],
+            row.fields["target"],
+        )
+    )
     return section("References", reference_rows, args.limit)
 
 
 def status(inventory: Inventory, limit: int) -> list[str]:
-    result = dict(tracked=inventory.tracked_count, modules=len(inventory.modules),
-                  parsed=inventory.parsed, reused=inventory.reused, unavailable=len(inventory.unavailable),
-                  cache_available=inventory.cache_available)
+    result = dict(
+        tracked=inventory.tracked_count,
+        modules=len(inventory.modules),
+        parsed=inventory.parsed,
+        reused=inventory.reused,
+        unavailable=len(inventory.unavailable),
+        cache_available=inventory.cache_available,
+    )
     return [
-        Row(f"{result['tracked']} tracked; {result['modules']} indexed; {result['parsed']} parsed; "
+        Row(
+            f"{result['tracked']} tracked; {result['modules']} indexed; {result['parsed']} parsed; "
             f"{result['reused']} reused; {result['unavailable']} unavailable; "
-            f"cache {'available' if result['cache_available'] else 'unavailable'}", **result),
+            f"cache {'available' if result['cache_available'] else 'unavailable'}",
+            **result,
+        ),
         *section("Unavailable Python paths", inventory.unavailable, limit),
     ]
 
 
 def emit(rows: list[str], budget: int, structured: bool) -> None:
     if structured:
-        records = [json.dumps(row.fields if isinstance(row, Row) else {"text": row},
-                              ensure_ascii=True, separators=(",", ":")) for row in rows]
+        records = [
+            json.dumps(
+                row.fields if isinstance(row, Row) else {"text": row},
+                ensure_ascii=True,
+                separators=(",", ":"),
+            )
+            for row in rows
+        ]
         prefix = '{"rows":['
         truncated = any(isinstance(row, Row) and row.fields.get("truncated") for row in rows)
         suffix = f'],"truncated":{str(truncated).lower()}}}\n'
@@ -258,20 +393,25 @@ def emit(rows: list[str], budget: int, structured: bool) -> None:
     if len(output) > budget:
         suffix = "... output truncated\n"
         cutoff = output.rfind("\n", 0, budget - len(suffix))
-        output = output[:cutoff + 1] + suffix
+        output = output[: cutoff + 1] + suffix
     sys.stdout.write(output)
 
 
 def main() -> int:
     cli = parser()
     args = cli.parse_args()
-    if any(not value.strip() for value in (getattr(args, "keyword", "-"), getattr(args, "name", "-"))):
+    if any(
+        not value.strip() for value in (getattr(args, "keyword", "-"), getattr(args, "name", "-"))
+    ):
         cli.error("provide a nonempty search term or symbol name")
     sys.stdout.reconfigure(errors="backslashreplace")
     try:
         root, inventory = scan(Path.cwd())
     except (OSError, subprocess.CalledProcessError):
-        print("Cannot enumerate Git-tracked paths. Run inside a Git worktree with Git available.", file=sys.stderr)
+        print(
+            "Cannot enumerate Git-tracked paths. Run inside a Git worktree with Git available.",
+            file=sys.stderr,
+        )
         return 2
     if args.command == "build":
         rows = overview(inventory, args.limit)
@@ -284,7 +424,10 @@ def main() -> int:
     else:
         rows = related(inventory, args)
     if not rows:
-        print("No match in available tracked Python source. Run build to see unavailable paths.", file=sys.stderr)
+        print(
+            "No match in available tracked Python source. Run build to see unavailable paths.",
+            file=sys.stderr,
+        )
         return 1
     emit(rows, args.max_chars, args.json)
     return 0

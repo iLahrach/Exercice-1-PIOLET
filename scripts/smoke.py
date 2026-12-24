@@ -20,7 +20,7 @@ os.environ.update(
     VERIFY_TOKEN="challenge",
     WHATSAPP_PHONE_NUMBER_ID="10001",
 )
-from fastapi.testclient import TestClient
+from fastapi.testclient import TestClient  # noqa: E402
 
 cloud = sys.argv[1] == "cloud"
 if cloud:
@@ -58,9 +58,7 @@ with TestClient(app) as client:
                     {
                         "value": {
                             "metadata": {"phone_number_id": "999"},
-                            "messages": [
-                                {"type": "text", "from": "1", "id": "example"}
-                            ],
+                            "messages": [{"type": "text", "from": "1", "id": "example"}],
                         }
                     }
                 ]

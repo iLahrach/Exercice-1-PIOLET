@@ -17,3 +17,5 @@ crash*.log
 /dist/
 /.code-index.json
 /.code-index-*
+/.coverage
+/coverage.xml

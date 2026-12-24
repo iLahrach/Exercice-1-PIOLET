@@ -1,15 +1,23 @@
 """SQL event journal for a conversation turn."""
 
 from contextlib import AbstractContextManager
+from types import TracebackType
 from typing import Protocol
 
 from piolet.application.turns import DeliveryState
 
 from .order_sql import Connection
 
+
 class TransactionConnection(Connection, Protocol):
     def __enter__(self) -> object: ...
-    def __exit__(self, *exc: object) -> bool | None: ...
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        traceback: TracebackType | None,
+        /,
+    ) -> bool | None: ...
 
 
 class SqlTurnEvents:
@@ -31,9 +39,7 @@ class SqlTurnEvents:
         return True
 
     def stage_reply(self, reply: str) -> None:
-        self.db.execute(
-            "UPDATE events SET state='sending',reply=? WHERE id=?", (reply, self.event)
-        )
+        self.db.execute("UPDATE events SET state='sending',reply=? WHERE id=?", (reply, self.event))
 
     def set_delivery(self, state: DeliveryState) -> None:
         self.db.execute("UPDATE events SET state=? WHERE id=?", (state, self.event))

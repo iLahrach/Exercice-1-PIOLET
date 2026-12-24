@@ -18,9 +18,7 @@ def build(home=HOME, gateway=None):
     handler = partial(
         handle_message, transcribe=transcribe, interpreter=partial(interpret, provider=propose)
     )
-    return create_webhook(
-        "PIOLET", home / "orders.db", setup, config, handler, Gateway
-    )
+    return create_webhook("PIOLET", home / "orders.db", setup, config, handler, Gateway)
 
 
 app = build(local_data_dir(HOME))

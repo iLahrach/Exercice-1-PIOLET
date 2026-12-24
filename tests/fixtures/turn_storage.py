@@ -3,7 +3,7 @@
 from decimal import Decimal
 
 from piolet.application.turns import TurnEvents
-from piolet.domain.quotations import Quote, Quotation
+from piolet.domain.quotations import Quotation, Quote
 from piolet.infrastructure.order_sql import Connection, SqlOrders
 
 

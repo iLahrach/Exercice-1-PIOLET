@@ -14,12 +14,17 @@ def declarations(inventory: Inventory) -> Iterable[tuple[Module, Symbol]]:
 
 
 def named(inventory: Inventory, name: str) -> list[tuple[Module, Symbol]]:
-    matches = [(module, symbol) for module, symbol in declarations(inventory)
-               if symbol.name == name or symbol.name.endswith(f".{name}")]
+    matches = [
+        (module, symbol)
+        for module, symbol in declarations(inventory)
+        if symbol.name == name or symbol.name.endswith(f".{name}")
+    ]
     return [(module, symbol) for module, symbol in matches if symbol.name == name] or matches
 
 
-def dependencies(inventory: Inventory, roots: Iterable[Module], depth: int) -> Iterable[tuple[Module, int]]:
+def dependencies(
+    inventory: Inventory, roots: Iterable[Module], depth: int
+) -> Iterable[tuple[Module, int]]:
     modules = {module.name: module for module in inventory.modules}
     names = set(modules)
     roots = list(roots)
@@ -49,11 +54,16 @@ def sites(module: Module, target: Module, symbol: Symbol) -> Iterable[tuple[int,
         elif direct and symbol.name in qualified:
             exact.add(item.line)
     yield from ((line, "static import") for line in sorted(exact))
-    yield from ((line, "identifier heuristic") for identifier, line in module.uses
-                if identifier == leaf and line not in exact)
+    yield from (
+        (line, "identifier heuristic")
+        for identifier, line in module.uses
+        if identifier == leaf and line not in exact
+    )
 
 
-def probable_tests(inventory: Inventory, targets: list[tuple[Module, Symbol]]) -> Iterable[tuple[Module, int, str]]:
+def probable_tests(
+    inventory: Inventory, targets: list[tuple[Module, Symbol]]
+) -> Iterable[tuple[Module, int, str]]:
     names = inventory.names
     ranked = []
     for test in inventory.modules:
@@ -63,7 +73,9 @@ def probable_tests(inventory: Inventory, targets: list[tuple[Module, Symbol]]) -
         for module, symbol in targets:
             evidence = list(sites(test, module, symbol))
             exact = [line for line, kind in evidence if kind == "static import"]
-            module_imports = [item.line for item in test.imports if module.name in item.targets(names)]
+            module_imports = [
+                item.line for item in test.imports if module.name in item.targets(names)
+            ]
             if exact:
                 ranked.append((0, test.path, test, exact[0], "symbol import"))
             elif module.name in imported and evidence:
@@ -84,7 +96,9 @@ def terms(value: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]{2,}", value.casefold()))
 
 
-def ranked_context(inventory: Inventory, task: str) -> list[tuple[Module, Symbol, tuple[str, ...], int]]:
+def ranked_context(
+    inventory: Inventory, task: str
+) -> list[tuple[Module, Symbol, tuple[str, ...], int]]:
     wanted = terms(task)
     wants_tests = bool(wanted & {"test", "tests", "testing", "assertion"})
     candidates = []
@@ -96,9 +110,13 @@ def ranked_context(inventory: Inventory, task: str) -> list[tuple[Module, Symbol
             candidates.append((module, symbol, leaf, other))
             frequency.update(leaf | other)
     ranked = [
-        (module, symbol, tuple(sorted(other | leaf)),
-         sum(1000 // frequency[word] * (3 if word in leaf else 1) for word in other | leaf)
-         // (2 if module.is_test and not wants_tests else 1))
+        (
+            module,
+            symbol,
+            tuple(sorted(other | leaf)),
+            sum(1000 // frequency[word] * (3 if word in leaf else 1) for word in other | leaf)
+            // (2 if module.is_test and not wants_tests else 1),
+        )
         for module, symbol, leaf, other in candidates
     ]
     return sorted(ranked, key=lambda row: (-row[3], row[0].path, row[1].start, row[1].name))

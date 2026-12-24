@@ -28,9 +28,7 @@ class PostgresSettings:
 def postgres_settings(domain: str) -> PostgresSettings:
     if domain not in DOMAINS:
         raise ValueError("Unknown domain")
-    return PostgresSettings(
-        os.environ[domain.upper() + "_DSN"], os.getenv("SQL_CONNECTION")
-    )
+    return PostgresSettings(os.environ[domain.upper() + "_DSN"], os.getenv("SQL_CONNECTION"))
 
 
 @dataclass(frozen=True)

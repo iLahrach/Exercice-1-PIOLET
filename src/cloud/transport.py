@@ -12,9 +12,7 @@ from .config import task_settings
 
 @lru_cache
 def session():
-    credentials, _ = google.auth.default(
-        scopes=["https://www.googleapis.com/auth/cloud-platform"]
-    )
+    credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
     return AuthorizedSession(credentials)
 
 
@@ -27,9 +25,7 @@ def enqueue(domain, token, attempt):
             "url": url + "/work",
             "httpMethod": "POST",
             "headers": {"Content-Type": "application/json"},
-            "body": base64.b64encode(
-                json.dumps({"token": str(token)}).encode()
-            ).decode(),
+            "body": base64.b64encode(json.dumps({"token": str(token)}).encode()).decode(),
             "oidcToken": {
                 "serviceAccountEmail": settings.caller,
                 "audience": url,

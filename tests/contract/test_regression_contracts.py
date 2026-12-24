@@ -33,9 +33,7 @@ class WebhookContracts(unittest.TestCase):
         self.gateway = Mock()
         self.ingest = self.enterContext(patch.object(pipeline, "ingest"))
         self.clients = {
-            "standalone": self.enterContext(
-                TestClient(webhook.build(home, lambda: self.gateway))
-            ),
+            "standalone": self.enterContext(TestClient(webhook.build(home, lambda: self.gateway))),
             "cloud": self.enterContext(TestClient(api.webhook)),
         }
 
@@ -110,7 +108,9 @@ class WebhookContracts(unittest.TestCase):
 class CloudRoleContracts(unittest.TestCase):
     def test_asgi_apps_expose_only_their_role_routes(self):
         for app, allowed in (
-            (api.webhook, "/webhook"), (api.publisher, "/publish"), (api.worker, "/work")
+            (api.webhook, "/webhook"),
+            (api.publisher, "/publish"),
+            (api.worker, "/work"),
         ):
             with self.subTest(role=allowed), TestClient(app) as client:
                 for path in {"/webhook", "/publish", "/work", "/openapi.json"} - {allowed}:
@@ -170,25 +170,34 @@ class AdapterContracts(unittest.TestCase):
     def test_local_startup_loads_bom_dotenv_and_keeps_environment_precedence(self):
         home = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (home / ".env").write_text(
-            "VERIFY_TOKEN=file-token\nMETA_APP_SECRET=fixture\n"
-            "WHATSAPP_PHONE_NUMBER_ID=1000\n",
+            "VERIFY_TOKEN=file-token\nMETA_APP_SECRET=fixture\nWHATSAPP_PHONE_NUMBER_ID=1000\n",
             encoding="utf-8-sig",
         )
         with (
             patch.dict(os.environ, {"VERIFY_TOKEN": "process-token"}, clear=True),
             TestClient(webhook.build(home)) as client,
         ):
-            response = client.get("/webhook", params={
-                "hub.mode": "subscribe",
-                "hub.verify_token": "process-token",
-                "hub.challenge": "0042",
-            })
+            response = client.get(
+                "/webhook",
+                params={
+                    "hub.mode": "subscribe",
+                    "hub.verify_token": "process-token",
+                    "hub.challenge": "0042",
+                },
+            )
             self.assertEqual((response.status_code, response.text), (200, "0042"))
             body = b'{"entry":[]}'
             signature = hmac.digest(b"fixture", body, "sha256").hex()
-            self.assertEqual(client.post("/webhook", content=body, headers={
-                "x-hub-signature-256": "sha256=" + signature,
-            }).status_code, 200)
+            self.assertEqual(
+                client.post(
+                    "/webhook",
+                    content=body,
+                    headers={
+                        "x-hub-signature-256": "sha256=" + signature,
+                    },
+                ).status_code,
+                200,
+            )
             self.assertTrue((home / "orders.db").is_file())
 
     def test_voice_provider_precedence_and_french_transcription(self):

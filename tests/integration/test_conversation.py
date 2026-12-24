@@ -50,9 +50,7 @@ class Conversation(unittest.TestCase):
         self.assertIn("Confirmé", self.turn("montre moi le devis 2"))
 
     def test_missing_both(self):
-        self.assertIn(
-            "format", self.turn("Bonjour, je cherche des plaques hydrofuges.")
-        )
+        self.assertIn("format", self.turn("Bonjour, je cherche des plaques hydrofuges."))
         self.assertIn("Combien", self.turn("compact"))
         self.assertIn("71,20", self.turn("douze mètres carrés", True))
 
@@ -61,18 +59,14 @@ class Conversation(unittest.TestCase):
         self.assertIn("Combien", self.turn("les petites", customer="B"))
         self.turn("grand format")
         self.assertIn("aucun devis", self.turn("mes devis", customer="B"))
-        self.assertIn(
-            "plus disponible", self.turn("je valide le devis 1", customer="B")
-        )
+        self.assertIn("plus disponible", self.turn("je valide le devis 1", customer="B"))
         self.assertIn("74,00", self.turn("où sont mes devis"))
         self.turn("Annuler")
         self.assertIn("Annulé", self.turn("mes devis"))
 
     def test_read_only(self):
         self.turn("5 STD")
-        self.assertIn(
-            "zones desservies", self.turn("Est-ce que vous livrez à Casablanca ?", True)
-        )
+        self.assertIn("zones desservies", self.turn("Est-ce que vous livrez à Casablanca ?", True))
         for query in [
             "Prix des plaques ?",
             "Vous livrez à Casablanca ?",
@@ -123,13 +117,7 @@ class Conversation(unittest.TestCase):
 
         def response(tool):
             post.return_value.raise_for_status.return_value.json.return_value = {
-                "choices": [
-                    {
-                        "message": {
-                            "content": json.dumps({"tool": tool, "product": "none"})
-                        }
-                    }
-                ]
+                "choices": [{"message": {"content": json.dumps({"tool": tool, "product": "none"})}}]
             }
 
         response("history")

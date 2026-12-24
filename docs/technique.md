@@ -35,12 +35,18 @@ Les deux modes utilisent le même [traitement conversationnel](../src/piolet/app
 
 ## Recette reproductible sans déploiement
 
-Exécuter depuis la racine de cette application. Utiliser un environnement virtuel Python 3.13, Terraform 1.13.5 et les exécutables PostgreSQL 16. Le test PostgreSQL initialise un cluster temporaire sur la boucle locale avec un mot de passe aléatoire. Lancer le script avec un compte non privilégié.
+Exécuter depuis la racine du dépôt avec un environnement virtuel Python 3.13, pip 25.1 ou plus récent, Git, Docker, Terraform 1.13.5 et les exécutables PostgreSQL 16. Le test PostgreSQL initialise un cluster temporaire sur la boucle locale avec un mot de passe aléatoire. Lancer le script avec un compte non privilégié.
 
 ```bash
-python -m pip install ".[cloud]"
+python -m pip install --group quality --group audit ".[cloud]"
 python -m pip check
-python -m unittest discover -s tests -t . -v
+python -m ruff format --check src tests scripts tools
+python -m ruff check src tests scripts tools --output-format concise
+python -m ruff check src --select C901,PLR0912,PLR0915 --exit-zero --output-format concise
+python -m mypy
+python -m coverage run -m unittest discover -s tests -t . -q
+python -m coverage xml --fail-under=0
+python -m coverage report -m
 python scripts/check_postgres.py "$(pg_config --bindir)"
 terraform -chdir=infra fmt -check -recursive
 terraform -chdir=infra init -backend=false -lockfile=readonly -input=false
@@ -50,11 +56,29 @@ docker build -f docker/local.Dockerfile -t piolet-local:check .
 docker run --rm -i --network none piolet-local:check python - local < scripts/smoke.py
 docker build -f docker/cloud.Dockerfile -t piolet-cloud:check .
 docker run --rm -i --network none piolet-cloud:check python - cloud < scripts/smoke.py
+(
+  set -e
+  manifest="$(mktemp)"
+  trap 'rm -f "$manifest"' EXIT
+  status=0
+  for variant in local cloud; do
+    docker run --rm --network none "piolet-$variant:check" \
+      python -m pip --disable-pip-version-check --no-cache-dir list --format=freeze --exclude piolet > "$manifest"
+    python -m pip_audit --strict --no-deps --disable-pip -r "$manifest" || status=1
+  done
+  exit "$status"
+)
+docker run --rm --network none --mount "type=bind,source=$PWD,target=/repo,readonly" \
+  -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+  ghcr.io/gitleaks/gitleaks@sha256:691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 \
+  git --no-banner --redact=100 --ignore-gitleaks-allow --verbose --log-opts=HEAD /repo
 ```
 
-Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_config est absent. Remplacer la redirection Bash par `Get-Content -Raw scripts/smoke.py | docker run --rm -i --network none piolet-local:check python - local` et adapter le nom et le dernier argument pour cloud. Les installations et constructions peuvent télécharger des dépendances. L’initialisation Terraform peut utiliser un miroir local avec `-plugin-dir`.
+Sur Windows, utiliser Bash ou adapter la redirection Docker à PowerShell avec `Get-Content -Raw scripts/smoke.py | docker run --rm -i --network none piolet-local:check python - local` et adapter le nom et le dernier argument pour cloud. Fournir le chemin du dossier bin de PostgreSQL au script si pg_config est absent. Les installations et constructions peuvent télécharger des dépendances. `pip-audit` interroge le registre public d’avis pour les versions Python installées dans chaque image. L’initialisation Terraform peut utiliser un miroir local avec `-plugin-dir`. Les cinq scénarios Terraform simulent le fournisseur et exécutent des plans.
 
-**Vérifications effectuées.** En local et sur [GitHub Actions, révision `5109b00`](https://github.com/iLahrach/Exercice-1-PIOLET/actions/runs/51341566724), les 12 tests applicatifs, les 6 tests PostgreSQL et les 5 scénarios Terraform ont réussi. Les deux images ont été construites puis testées sans réseau. La validation locale utilise le fournisseur Google 6.50.0 en cache. Les plans de test simulent le fournisseur et ne créent aucune ressource.
+La couverture des lignes et des branches des paquets `piolet` et `cloud` doit atteindre 81 %. La suite hors ligne couvre les tests unitaires, SQLite, les contrats d’adaptateurs et les parcours HTTP simulés. Le cluster PostgreSQL jetable vérifie séparément le script de création du schéma, les rôles et les contrats de stockage. `coverage report` applique le seuil et GitHub Actions conserve le rapport XML. Gitleaks inspecte l’historique de `HEAD`. Pour les changements indexés localement, remplacer `--log-opts=HEAD` par `--pre-commit --staged`.
+
+Les [tests d’architecture](../tests/unit/test_architecture.py) contrôlent le sens des imports et les cycles statiques des modules de production. Les imports dynamiques et les dépendances d’exécution se vérifient en revue. Pour tout changement de comportement commun aux deux modes, suivre les appels de [l’entrée locale](../src/piolet/service.py) et du [worker cloud](../src/cloud/pipeline.py) vers [le traitement partagé](../src/piolet/application/turns.py) et ses tests de contrat. Placer les règles de commande, devis et confirmation dans le domaine et les cas d’usage partagés. Examiner en revue les fonctions signalées par Ruff pour leur complexité cyclomatique, leur nombre de branches ou d’instructions.
 
 **Démonstration WhatsApp.** Lors du test autonome, une note vocale demandant 7 m² de plaques standard a produit un devis de 27,60 € pour trois plaques, sans modification du stock. Le remplacement et la confirmation avaient été testés sur WhatsApp avant la séparation des dépôts et rejoués hors ligne sur la version autonome. Pour les reproduire avec cette application autonome, suivre la [configuration WhatsApp](../README.md#connecter-whatsapp). La CI utilise des échanges simulés.
 
@@ -70,7 +94,7 @@ Sur Windows, fournir le chemin du dossier bin de PostgreSQL au script si pg_conf
 
 ## CI/CD et reprise
 
-- [CI](../.github/workflows/ci.yml) sur push, pull request, lancement manuel ou appel réutilisable. Les tests Python et PostgreSQL s’exécutent en parallèle de Terraform. Les deux constructions Docker attendent leur réussite. Une erreur bloque la chaîne.
+- [CI](../.github/workflows/ci.yml) sur push vers `main`, pull request, lancement manuel ou appel réutilisable. Les contrôles Python, Terraform et Gitleaks s’exécutent en parallèle. La CI construit chaque image une fois, exécute le smoke test sans réseau et audite les versions installées avant toute exportation demandée par les workflows manuels.
 - [Promotion](../.github/workflows/release.yml) uniquement sur demande via workflow_dispatch depuis main avec le SHA complet courant. Une nouvelle CI produit une archive pour la promotion. Configurer des approbateurs obligatoires dans l’environnement GitHub `piolet-production` et limiter la fédération d’identité au dépôt, à la branche et à cet environnement. Le YAML ne configure pas les approbateurs.
 - Configurer les variables GitHub suivantes dans l’environnement de livraison. GCP_PROJECT, GCP_REGION, GRAPH_VERSION, TF_STATE_BUCKET, RUNTIME_JSON, WIF_PROVIDER et DEPLOYER. RUNTIME_JSON suit le fichier exemple. Ne pas y mettre les valeurs des secrets. L’état utilise le préfixe `piolet`. La promotion publie l’image testée dans le dépôt piolet, récupère son empreinte, refuse les plans comprenant une suppression et applique le plan enregistré. Cette procédure n’a pas été lancée pendant la recette.
 - Après déploiement, vérifier les statuts du webhook et les journaux du worker. Les alertes surveillent les réponses 5xx, les erreurs de traitement ou de remise et les tâches de plus de dix minutes. Surveiller séparément l’absence d’exécution du planificateur. La file tente chaque tâche au maximum cinq fois. Après quinze minutes sans résultat, le service peut republier la référence, dans la limite de trois cycles. Examiner manuellement les tâches restantes.

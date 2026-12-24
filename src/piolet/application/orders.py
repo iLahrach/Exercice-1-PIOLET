@@ -65,7 +65,9 @@ def history(store: OrderStore, number: int | None) -> str:
 def confirm(store: OrderStore, number: int | None) -> str:
     current = store.current_quote()
     if current is None or not current.can_confirm(number):
-        return "Ce devis n’est plus disponible. Écrivez *Mes devis* pour consulter votre historique."
+        return (
+            "Ce devis n’est plus disponible. Écrivez *Mes devis* pour consulter votre historique."
+        )
     reserved = store.reserve_stock(current)
     store.set_quote_state(current, "sold" if reserved else "expired")
     if not reserved:
@@ -106,19 +108,19 @@ def quote(store: OrderStore, change: Draft) -> str:
         store.save_draft(request, request.expires_at(time.time()))
         if request.awaits_format:
             qty, area = request.quantity, request.area
-            known = (
-                f" pour {qty.replace('.', ',')} {'m²' if area else 'plaques'}"
-                if qty
-                else ""
-            )
+            known = f" pour {qty.replace('.', ',')} {'m²' if area else 'plaques'}" if qty else ""
             return (
                 f"💧 *Plaques hydrofuges*\nPrécisez le format{known} :\n\n"
                 f"{_format_option(store, 'HYD', 'Grand format')}\n"
                 f"{_format_option(store, 'MINI', 'Compact')}"
             )
         if product == "none":
-            return "Quel modèle souhaitez-vous ? *Standard*, *hydrofuge grand format* ou *compacte* ?"
-        return f"*{PRODUCTS[product][0]}*\nCombien de plaques ou quelle surface en m² souhaitez-vous ?"
+            return (
+                "Quel modèle souhaitez-vous ? *Standard*, *hydrofuge grand format* ou *compacte* ?"
+            )
+        return (
+            f"*{PRODUCTS[product][0]}*\nCombien de plaques ou quelle surface en m² souhaitez-vous ?"
+        )
     quotation = calculate_quote(request, current)
     count = quotation.quote.count
     available = store.stock(product)
@@ -150,7 +152,9 @@ def guide(store: OrderStore, tool: str) -> str:
     if tool == "number":
         return "Pour confirmer, dites *Je valide le devis* suivi de son numéro. Pour annuler, dites *Annuler*."
     if tool == "invalid":
-        return "Je peux traiter un modèle à la fois. Pouvez-vous préciser le modèle et la quantité ?"
+        return (
+            "Je peux traiter un modèle à la fois. Pouvez-vous préciser le modèle et la quantité ?"
+        )
     if tool == "unknown":
         draft = store.active_draft(time.time())
         if draft and draft.awaits_format:

@@ -10,14 +10,44 @@ from dataclasses import dataclass, field
 from importlib.util import resolve_name
 from pathlib import Path, PurePosixPath
 
-
 EXCLUDED_WORDS = {
-    "backup", "backups", "cache", "caches", "config", "configs", "credential",
-    "credentials", "data", "dist", "dump", "dumps", "fixtures", "generated", "logs",
-    "patient", "patients", "private", "records", "secret", "secrets", "settings", "token",
-    "tokens", "venv", "vendor", "virtualenv",
+    "backup",
+    "backups",
+    "cache",
+    "caches",
+    "config",
+    "configs",
+    "credential",
+    "credentials",
+    "data",
+    "dist",
+    "dump",
+    "dumps",
+    "fixtures",
+    "generated",
+    "logs",
+    "patient",
+    "patients",
+    "private",
+    "records",
+    "secret",
+    "secrets",
+    "settings",
+    "token",
+    "tokens",
+    "venv",
+    "vendor",
+    "virtualenv",
 }
-BRANCH_NODES = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.match_case)
+BRANCH_NODES = (
+    ast.If,
+    ast.IfExp,
+    ast.For,
+    ast.AsyncFor,
+    ast.While,
+    ast.ExceptHandler,
+    ast.match_case,
+)
 
 
 def git(cwd: Path, *args: str) -> bytes:
@@ -68,7 +98,9 @@ class Import:
     def targets(self, modules: set[str]) -> set[str]:
         children = {f"{self.base}.{name}" for name in self.members} & modules
         if children:
-            if self.base in modules and any(f"{self.base}.{name}" not in children for name in self.members):
+            if self.base in modules and any(
+                f"{self.base}.{name}" not in children for name in self.members
+            ):
                 children.add(self.base)
             return children
         return {self.base} & modules
@@ -100,13 +132,17 @@ class Collect(ast.NodeVisitor):
         self.prefix = module.name
         self.parent_kind = "module"
 
-    def definition(self, node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef, kind: str, signature: str) -> None:
+    def definition(
+        self, node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef, kind: str, signature: str
+    ) -> None:
         name = f"{self.prefix}.{node.name}"
         start = node.lineno
         if node.decorator_list:
             pos = bisect_right(self.decorator_lines, node.decorator_list[0].lineno)
             start = self.decorator_lines[pos - 1]
-        self.module.symbols.append(Symbol(name, kind, signature, start, node.end_lineno, summary(node)))
+        self.module.symbols.append(
+            Symbol(name, kind, signature, start, node.end_lineno, summary(node))
+        )
         previous = self.prefix, self.parent_kind
         self.prefix = name if kind == "class" else f"{name}.<locals>"
         self.parent_kind = kind
@@ -132,7 +168,9 @@ class Collect(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
-            self.module.imports.append(Import(node.lineno, f"import {ast.unparse(alias)}", alias.name))
+            self.module.imports.append(
+                Import(node.lineno, f"import {ast.unparse(alias)}", alias.name)
+            )
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         base = node.module or ""
@@ -141,9 +179,14 @@ class Collect(ast.NodeVisitor):
                 base = resolve_name("." * node.level + base, self.package)
             except ImportError:
                 base = ""
-        self.module.imports.append(Import(
-            node.lineno, ast.unparse(node), base, tuple(alias.name for alias in node.names),
-        ))
+        self.module.imports.append(
+            Import(
+                node.lineno,
+                ast.unparse(node),
+                base,
+                tuple(alias.name for alias in node.names),
+            )
+        )
 
 
 def type_parameters(node: ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> str:
@@ -176,17 +219,25 @@ def parse(path: PurePosixPath, source: str) -> Module:
         lines.pop()
     nodes = list(ast.walk(tree))
     branches = sum(isinstance(node, BRANCH_NODES) for node in nodes)
-    is_test = path.stem.startswith("test_") or path.stem.endswith("_test") or any(
-        isinstance(node, ast.ClassDef)
-        and any(ast.unparse(base).rsplit(".", 1)[-1] == "TestCase" for base in node.bases)
-        for node in nodes
+    is_test = (
+        path.stem.startswith("test_")
+        or path.stem.endswith("_test")
+        or any(
+            isinstance(node, ast.ClassDef)
+            and any(ast.unparse(base).rsplit(".", 1)[-1] == "TestCase" for base in node.bases)
+            for node in nodes
+        )
     )
     module = Module(path.as_posix(), name, len(lines), branches, is_test)
     module.symbols.append(Symbol(name, "module", "", 1 if lines else 0, len(lines), summary(tree)))
-    module.uses = sorted({
-        (node.id if isinstance(node, ast.Name) else node.attr, node.lineno)
-        for node in nodes if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load)
-    }, key=lambda use: (use[1], use[0]))
+    module.uses = sorted(
+        {
+            (node.id if isinstance(node, ast.Name) else node.attr, node.lineno)
+            for node in nodes
+            if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load)
+        },
+        key=lambda use: (use[1], use[0]),
+    )
     Collect(module, package, decorator_starts(source)).visit(tree)
     return module
 
@@ -222,9 +273,12 @@ def tracked_paths(cwd: Path) -> tuple[Path, int, list[PurePosixPath]]:
         metadata, path = entry.split(b"\t", 1)
         mode, _, stage = metadata.split()
         tracked[path] = stage == b"0" and mode in {b"100644", b"100755"}
-    ignored = set(git(root, "ls-files", "--cached", "--ignored", "--exclude-standard", "-z").split(b"\0"))
+    ignored = set(
+        git(root, "ls-files", "--cached", "--ignored", "--exclude-standard", "-z").split(b"\0")
+    )
     paths = [
         PurePosixPath(raw_path.decode("utf-8", errors="surrogateescape"))
-        for raw_path, regular in sorted(tracked.items()) if regular and raw_path not in ignored
+        for raw_path, regular in sorted(tracked.items())
+        if regular and raw_path not in ignored
     ]
     return root, len(tracked), [path for path in paths if eligible(path)]

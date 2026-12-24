@@ -17,8 +17,13 @@ def handle(
     path: Path, cfg: dict[str, str], line: str, msg: dict[str, Any], gateway: TranscribingGateway
 ) -> None:
     handle_message(
-        path, cfg, line, msg, gateway,
-        transcribe=lambda audio: gateway.transcribe(audio), interpreter=interpret,
+        path,
+        cfg,
+        line,
+        msg,
+        gateway,
+        transcribe=lambda audio: gateway.transcribe(audio),
+        interpreter=interpret,
     )
 
 
@@ -42,6 +47,10 @@ def handle_message(
         if message is not None:
             orders = SqlOrders(db, line + ":" + message.sender)
             process_turn(
-                message, orders, events, gateway,
-                transcribe, interpreter,
+                message,
+                orders,
+                events,
+                gateway,
+                transcribe,
+                interpreter,
             )

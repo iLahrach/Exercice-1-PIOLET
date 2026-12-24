@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 
-from piolet.domain.quotations import Draft, Quote, QuoteState, Quotation
+from piolet.domain.quotations import Draft, Quotation, Quote, QuoteState
 
 
 @dataclass(frozen=True)

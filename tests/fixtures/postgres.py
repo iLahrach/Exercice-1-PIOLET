@@ -12,9 +12,7 @@ def restricted(prefix):
     def role(domain):
         with connect(domain) as db:
             db.conn.execute(
-                psycopg.sql.SQL("SET ROLE {}").format(
-                    psycopg.sql.Identifier(prefix + "_" + domain)
-                )
+                psycopg.sql.SQL("SET ROLE {}").format(psycopg.sql.Identifier(prefix + "_" + domain))
             )
             yield db
 

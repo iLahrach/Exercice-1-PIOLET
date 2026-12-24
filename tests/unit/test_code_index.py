@@ -10,7 +10,6 @@ from pathlib import Path
 
 from tools.code_index.cache import scan, source_lines
 
-
 TOOL_ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -32,12 +31,18 @@ class CodeIndexTests(unittest.TestCase):
     def cli(self, *args, cwd=None):
         env = {**os.environ, "PYTHONPATH": str(TOOL_ROOT), "PYTHONIOENCODING": "utf-8"}
         return subprocess.run(
-            [sys.executable, "-m", "tools.code_index", *args], cwd=cwd or self.root,
-            env=env, capture_output=True, text=True, encoding="utf-8",
+            [sys.executable, "-m", "tools.code_index", *args],
+            cwd=cwd or self.root,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
         )
 
     def test_decorated_async_method_and_nested_function_ranges(self):
-        self.write("pkg/entry.py", """class Entry:
+        self.write(
+            "pkg/entry.py",
+            """class Entry:
     @(
         register
     )
@@ -45,7 +50,8 @@ class CodeIndexTests(unittest.TestCase):
         def inner():
             return value
         return inner()
-""")
+""",
+        )
         self.git("add", "pkg/entry.py")
         result = self.cli("symbol", "pkg.entry.Entry.call", "--source", cwd=self.root / "pkg")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -60,7 +66,10 @@ class CodeIndexTests(unittest.TestCase):
     def test_local_imports_and_probable_test_relationships(self):
         self.write("src/pkg/__init__.py", "")
         self.write("src/pkg/entry.py", "import decimal\nimport fastapi\n")
-        self.write("tests/test_entry.py", "from pkg import entry\nfrom unittest import TestCase\nclass Check(TestCase): pass\n")
+        self.write(
+            "tests/test_entry.py",
+            "from pkg import entry\nfrom unittest import TestCase\nclass Check(TestCase): pass\n",
+        )
         self.git("add", "src", "tests")
         result = self.cli("build")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -72,10 +81,21 @@ class CodeIndexTests(unittest.TestCase):
         self.assertIn("[external] import fastapi", outline.stdout)
 
     def test_excluded_tracked_and_untracked_content_is_unavailable(self):
-        excluded = (".private/local.py", "pkg/config.py", "data/snapshot.py", "pkg/generated/auto.py", "ignored.py")
+        excluded = (
+            ".private/local.py",
+            "pkg/config.py",
+            "data/snapshot.py",
+            "pkg/generated/auto.py",
+            "ignored.py",
+        )
         self.write(".gitignore", "ignored.py\n")
         for path in (*excluded, "scratch.py", "valid.py", "binary.py"):
-            self.write(path, "def excluded_marker(): pass\n" if path != "valid.py" else "def available(): pass\n")
+            self.write(
+                path,
+                "def excluded_marker(): pass\n"
+                if path != "valid.py"
+                else "def available(): pass\n",
+            )
         (self.root / "binary.py").write_bytes(b"\0\xff\x01")
         self.git("add", "--force", *excluded, "binary.py", "valid.py")
         for path in (*excluded, "scratch.py", "binary.py", "../valid.py"):
@@ -138,9 +158,13 @@ class CodeIndexTests(unittest.TestCase):
         self.write("unrelated.py", "def run(obj): return obj.calculate()\n")
         self.git("add", "pkg", "tests", "unrelated.py")
         refs = json.loads(self.cli("references", "pkg.rule.calculate", "--json").stdout)["rows"][1:]
-        self.assertEqual([(row["path"], row["relevance"]) for row in refs], [
-            ("tests/test_rule.py", "static import"), ("unrelated.py", "identifier heuristic"),
-        ])
+        self.assertEqual(
+            [(row["path"], row["relevance"]) for row in refs],
+            [
+                ("tests/test_rule.py", "static import"),
+                ("unrelated.py", "identifier heuristic"),
+            ],
+        )
         deps = self.cli("dependencies", "pkg.rule", "--depth", "4")
         self.assertIn("module pkg.base", deps.stdout)
         self.assertIn("Local import expansion (1)", deps.stdout)
@@ -148,8 +172,13 @@ class CodeIndexTests(unittest.TestCase):
         self.assertIn("tests/test_rule.py:1  [probable: symbol import]", tests.stdout)
 
     def test_context_ranking_and_structured_truncation(self):
-        self.write("rule.py", 'def quote_price():\n    """Price the quotation.\n\n    Private detail."""\n    return 42\n')
-        self.write("tests/test_rule.py", "import rule\ndef test_quote_price(): rule.quote_price()\n")
+        self.write(
+            "rule.py",
+            'def quote_price():\n    """Price the quotation.\n\n    Private detail."""\n    return 42\n',
+        )
+        self.write(
+            "tests/test_rule.py", "import rule\ndef test_quote_price(): rule.quote_price()\n"
+        )
         self.git("add", "rule.py", "tests")
         args = ("context", "quote price", "--json", "--limit", "1")
         result = json.loads(self.cli(*args).stdout)

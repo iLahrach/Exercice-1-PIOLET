@@ -56,9 +56,7 @@ class SQLiteTurns(unittest.TestCase):
         for event, text in enumerate(("0 STD", "1,5 STD", "-1 STD", "2 STD et 3 HYD")):
             with self.subTest(text=text):
                 self.turn(f"invalid-{event}", text)
-                self.assertEqual(
-                    self.sql("SELECT version,n,state FROM quotes"), [(1, 3, "open")]
-                )
+                self.assertEqual(self.sql("SELECT version,n,state FROM quotes"), [(1, 3, "open")])
         self.assertEqual(self.sql("SELECT cents FROM history"), [(2760,)])
         self.assertEqual(self.sql("SELECT n FROM stock WHERE sku='STD'"), [(40,)])
         self.assertEqual(self.sql("SELECT * FROM sales"), [])
@@ -112,7 +110,7 @@ class SQLiteTurns(unittest.TestCase):
                 self.turn(f"quote-{i}", "2 STD", sender)
                 self.gateway.reset_mock()
 
-                def fail_send(line, target, reply, attachment):
+                def fail_send(line, target, reply, attachment, *, event=event, i=i, error=error):
                     self.assertEqual(
                         self.sql(f"SELECT state FROM events WHERE id='1000:{event}'"),
                         [("sending",)],
@@ -149,7 +147,7 @@ class SQLiteTurns(unittest.TestCase):
         ):
             futures = [
                 pool.submit(self.turn, event, "Je valide le devis 1", sender, gateway)
-                for (event, sender), gateway in zip((first, second), gateways)
+                for (event, sender), gateway in zip((first, second), gateways, strict=True)
             ]
             for future in futures:
                 future.result(timeout=10)
@@ -170,9 +168,7 @@ class SQLiteTurns(unittest.TestCase):
         self.sql("UPDATE stock SET n=1 WHERE sku='STD'")
         self.turn("quote-a", "1 STD", "buyer-a")
         self.turn("quote-b", "1 STD", "buyer-b")
-        gateways = self.confirm_concurrently(
-            ("confirm-a", "buyer-a"), ("confirm-b", "buyer-b")
-        )
+        gateways = self.confirm_concurrently(("confirm-a", "buyer-a"), ("confirm-b", "buyer-b"))
         for gateway in gateways:
             gateway.send.assert_called_once()
         replies = [gateway.send.call_args.args[2] for gateway in gateways]
@@ -188,9 +184,7 @@ class SQLiteTurns(unittest.TestCase):
 
     def test_distinct_confirmations_for_same_quote_have_only_one_sale(self):
         self.turn("quote", "2 STD")
-        gateways = self.confirm_concurrently(
-            ("confirm-a", "buyer-a"), ("confirm-b", "buyer-a")
-        )
+        gateways = self.confirm_concurrently(("confirm-a", "buyer-a"), ("confirm-b", "buyer-a"))
         for gateway in gateways:
             gateway.send.assert_called_once()
         replies = [gateway.send.call_args.args[2] for gateway in gateways]

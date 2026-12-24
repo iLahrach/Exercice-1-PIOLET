@@ -27,18 +27,12 @@ class Transport(unittest.TestCase):
             call = session.return_value.post.call_args
             task = call.kwargs["json"]["task"]
             req = task["httpRequest"]
-            self.assertTrue(
-                task["name"].endswith("piolet-orders/tasks/t-" + str(token) + "-0")
-            )
-            self.assertEqual(
-                json.loads(base64.b64decode(req["body"])), {"token": str(token)}
-            )
+            self.assertTrue(task["name"].endswith("piolet-orders/tasks/t-" + str(token) + "-0"))
+            self.assertEqual(json.loads(base64.b64decode(req["body"])), {"token": str(token)})
             self.assertEqual(req["oidcToken"]["audience"], settings["ORDERS_URL"])
             self.assertEqual(req["url"], settings["ORDERS_URL"] + "/work")
 
     def test_scheduler_failures(self):
         with patch.object(pipeline, "publish", side_effect=TimeoutError) as publish:
-            self.assertEqual(
-                TestClient(api.publisher).post("/publish").status_code, 503
-            )
+            self.assertEqual(TestClient(api.publisher).post("/publish").status_code, 503)
             self.assertEqual(publish.call_count, 1)

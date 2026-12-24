@@ -179,7 +179,7 @@ class PostgresTurns(unittest.TestCase):
         ):
             futures = [
                 pool.submit(pipeline.work, "orders", token, gateway)
-                for token, gateway in zip(tokens, gateways)
+                for token, gateway in zip(tokens, gateways, strict=True)
             ]
             for future in futures:
                 future.result(timeout=15)

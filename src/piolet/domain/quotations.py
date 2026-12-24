@@ -44,9 +44,7 @@ class Draft:
         return int(now) + DRAFT_LIFETIME_SECONDS
 
 
-def revise_draft(
-    quote: Quote | None, previous: Draft | None, change: Draft
-) -> Draft | None:
+def revise_draft(quote: Quote | None, previous: Draft | None, change: Draft) -> Draft | None:
     active = quote if quote and quote.is_open else None
     context = previous or Draft(active.sku if active else "none", None, False)
     product = context.product if change.product == "none" else change.product

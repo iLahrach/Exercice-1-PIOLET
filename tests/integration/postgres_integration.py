@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 
 from cloud import api, pipeline
 from cloud.db import DOMAINS, connect, migrate
-
 from tests.fixtures.postgres import restricted
 
 
@@ -59,15 +58,10 @@ class Cloud(unittest.TestCase):
             ]
         }
         raw = json.dumps(payload).encode()
-        headers = {
-            "X-Hub-Signature-256": "sha256="
-            + hmac.digest(b"fixture", raw, "sha256").hex()
-        }
+        headers = {"X-Hub-Signature-256": "sha256=" + hmac.digest(b"fixture", raw, "sha256").hex()}
         client = TestClient(api.webhook)
         self.assertEqual(client.post("/webhook", content=raw).status_code, 403)
-        self.assertEqual(
-            client.post("/webhook", content=raw, headers=headers).status_code, 200
-        )
+        self.assertEqual(client.post("/webhook", content=raw, headers=headers).status_code, 200)
 
     def run_task(self, domain):
         self.tasks.clear()
@@ -87,9 +81,7 @@ class Cloud(unittest.TestCase):
 
     def test_orders(self):
         msg = {"from": "100", "id": "o1", "type": "audio", "audio": {"id": "a"}}
-        self.gateway.transcribe.return_value = (
-            "Il me faut cinq plaques hydrofuges grand format."
-        )
+        self.gateway.transcribe.return_value = "Il me faut cinq plaques hydrofuges grand format."
         self.send("10001", msg)
         self.send("10001", msg)
         self.send(
@@ -102,12 +94,8 @@ class Cloud(unittest.TestCase):
         self.assertEqual(self.gateway.send.call_count, 2)
         with connect("orders") as db:
             self.assertEqual(db.execute("SELECT count(*) FROM sales").fetchone()[0], 1)
-            self.assertEqual(
-                db.execute("SELECT n FROM stock WHERE sku='HYD'").fetchone()[0], 7
-            )
-            self.assertEqual(
-                db.execute("SELECT count(body) FROM outbox").fetchone()[0], 0
-            )
+            self.assertEqual(db.execute("SELECT n FROM stock WHERE sku='HYD'").fetchone()[0], 7)
+            self.assertEqual(db.execute("SELECT count(body) FROM outbox").fetchone()[0], 0)
 
     def test_publisher_rollback_and_recovery(self):
         self.send(
