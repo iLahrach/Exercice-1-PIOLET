@@ -15,3 +15,5 @@ crash*.log
 *.egg-info/
 /build/
 /dist/
+/.code-index.json
+/.code-index-*

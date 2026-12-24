@@ -22,12 +22,4 @@
 
 ## Targeted discovery
 
-```sh
-git ls-files src tests
-python -m tools.code_index build --limit 8
-python -m tools.code_index outline src/piolet/application/orders.py --limit 8
-python -m tools.code_index symbol piolet.application.turns.process_turn --source --max-lines 15
-python -m tools.code_index symbol cloud.pipeline.work --source --max-lines 12
-```
-
-The index reparses eligible tracked Python paths and resolves imports by their installed names. Use `rg` or `git ls-files` for configuration, fixture paths and untracked files excluded from the index. Import-based test links are leads. [Refactoring plan](../../docs/refactoring-plan.md)
+Use `git ls-files` and `rg` for known paths and literals. For unfamiliar Python code, follow the [context retrieval guide](../../docs/context-retrieval.md) from qualified names and import edges to bounded source ranges and probable tests. Settings files and test fixtures remain discoverable with targeted Git or text search. The [refactoring plan](../../docs/refactoring-plan.md) records architectural decisions.

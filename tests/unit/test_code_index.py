@@ -1,11 +1,14 @@
 """Exercise discovery through its CLI in isolated synthetic Git worktrees."""
 
+import json
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from tools.code_index.cache import scan, source_lines
 
 
 TOOL_ROOT = Path(__file__).resolve().parents[2]
@@ -109,3 +112,62 @@ class CodeIndexTests(unittest.TestCase):
         capped = self.cli("build", "--max-chars", "128")
         self.assertLessEqual(len(capped.stdout), 128)
         self.assertTrue(capped.stdout.endswith("... output truncated\n"))
+
+    def test_cache_reuses_unchanged_files_and_evicts_renamed_and_ignored_paths(self):
+        self.write("one.py", "def first():\n    return 'body_only'\n")
+        self.write("two.py", "def second(): pass\n")
+        self.git("add", "one.py", "two.py")
+        self.assertIn("2 parsed; 0 reused", self.cli("status").stdout)
+        cache = self.root / ".code-index.json"
+        self.assertNotIn("body_only", cache.read_text(encoding="utf-8"))
+        self.assertIn("0 parsed; 2 reused", self.cli("status").stdout)
+        self.git("mv", "one.py", "renamed.py")
+        self.assertIn("1 parsed; 1 reused", self.cli("status").stdout)
+        self.assertEqual(self.cli("symbol", "one.first").returncode, 1)
+        self.assertIn("renamed.py:1-2", self.cli("symbol", "renamed.first").stdout)
+        self.write(".gitignore", "two.py\n")
+        self.assertEqual(self.cli("symbol", "second").returncode, 1)
+        self.assertNotIn("two.py", cache.read_text(encoding="utf-8"))
+        cache.write_text("{bad cache", encoding="utf-8")
+        self.assertIn("1 parsed; 0 reused", self.cli("status").stdout)
+
+    def test_reference_evidence_dependencies_and_tests(self):
+        self.write("pkg/rule.py", "from .base import step\ndef calculate():\n    return step()\n")
+        self.write("pkg/base.py", "import pkg.rule\ndef step(): pass\n")
+        self.write("tests/test_rule.py", "from pkg.rule import calculate as calc\ncalc()\n")
+        self.write("unrelated.py", "def run(obj): return obj.calculate()\n")
+        self.git("add", "pkg", "tests", "unrelated.py")
+        refs = json.loads(self.cli("references", "pkg.rule.calculate", "--json").stdout)["rows"][1:]
+        self.assertEqual([(row["path"], row["relevance"]) for row in refs], [
+            ("tests/test_rule.py", "static import"), ("unrelated.py", "identifier heuristic"),
+        ])
+        deps = self.cli("dependencies", "pkg.rule", "--depth", "4")
+        self.assertIn("module pkg.base", deps.stdout)
+        self.assertIn("Local import expansion (1)", deps.stdout)
+        tests = self.cli("tests", "pkg.rule.calculate")
+        self.assertIn("tests/test_rule.py:1  [probable: symbol import]", tests.stdout)
+
+    def test_context_ranking_and_structured_truncation(self):
+        self.write("rule.py", 'def quote_price():\n    """Price the quotation.\n\n    Private detail."""\n    return 42\n')
+        self.write("tests/test_rule.py", "import rule\ndef test_quote_price(): rule.quote_price()\n")
+        self.git("add", "rule.py", "tests")
+        args = ("context", "quote price", "--json", "--limit", "1")
+        result = json.loads(self.cli(*args).stdout)
+        self.assertTrue(result["truncated"])
+        self.assertEqual(result["rows"][1]["name"], "rule.quote_price")
+        self.assertEqual(result["rows"][1]["doc"], "Price the quotation.")
+        self.assertNotIn("return 42", str(result))
+        capped = self.cli(*args, "--max-chars", "128").stdout
+        self.assertLessEqual(len(capped), 128)
+        self.assertTrue(json.loads(capped)["truncated"])
+
+    def test_overlapping_excerpts_and_mid_query_change(self):
+        self.write("rule.py", "def run():\n    def run():\n        return 42\n    return run()\n")
+        self.git("add", "rule.py")
+        result = self.cli("symbol", "run", "--source", "--json")
+        rows = json.loads(result.stdout)["rows"]
+        self.assertEqual([row["line"] for row in rows if "source" in row], [1, 2, 3, 4])
+        root, inventory = scan(self.root)
+        self.write("rule.py", "def changed(): pass\n")
+        with self.assertRaisesRegex(ValueError, "source changed"):
+            source_lines(root, "rule.py", inventory.digests["rule.py"])

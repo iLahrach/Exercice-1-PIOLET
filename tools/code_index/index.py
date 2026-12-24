@@ -14,7 +14,8 @@ from pathlib import Path, PurePosixPath
 EXCLUDED_WORDS = {
     "backup", "backups", "cache", "caches", "config", "configs", "credential",
     "credentials", "data", "dist", "dump", "dumps", "fixtures", "generated", "logs",
-    "private", "records", "secret", "secrets", "settings", "token", "tokens", "vendor",
+    "patient", "patients", "private", "records", "secret", "secrets", "settings", "token",
+    "tokens", "venv", "vendor", "virtualenv",
 }
 BRANCH_NODES = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.ExceptHandler, ast.match_case)
 
@@ -28,7 +29,7 @@ def eligible(path: PurePosixPath) -> bool:
     if path.suffix != ".py" or path.is_absolute():
         return False
     for part in path.parts:
-        if part.startswith(".") or part.casefold() in {"build", "__pycache__"}:
+        if part.startswith(".") or part.casefold() in {"build", "__pycache__", "site-packages"}:
             return False
         words = part.casefold().replace("-", ".").replace("_", ".").split(".")
         if EXCLUDED_WORDS.intersection(words):
@@ -54,6 +55,7 @@ class Symbol:
     signature: str
     start: int
     end: int
+    doc: str = ""
 
 
 @dataclass(frozen=True)
@@ -76,11 +78,18 @@ class Import:
 class Module:
     path: str
     name: str
-    lines: list[str]
+    line_count: int
     branches: int
     is_test: bool
     symbols: list[Symbol] = field(default_factory=list)
     imports: list[Import] = field(default_factory=list)
+    uses: list[tuple[str, int]] = field(default_factory=list)
+
+
+def summary(node: ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef) -> str:
+    doc = ast.get_docstring(node) or ""
+    first = doc.splitlines()[0].strip() if doc else ""
+    return first if len(first) <= 160 else first[:159] + "…"
 
 
 class Collect(ast.NodeVisitor):
@@ -97,7 +106,7 @@ class Collect(ast.NodeVisitor):
         if node.decorator_list:
             pos = bisect_right(self.decorator_lines, node.decorator_list[0].lineno)
             start = self.decorator_lines[pos - 1]
-        self.module.symbols.append(Symbol(name, kind, signature, start, node.end_lineno))
+        self.module.symbols.append(Symbol(name, kind, signature, start, node.end_lineno, summary(node)))
         previous = self.prefix, self.parent_kind
         self.prefix = name if kind == "class" else f"{name}.<locals>"
         self.parent_kind = kind
@@ -172,8 +181,12 @@ def parse(path: PurePosixPath, source: str) -> Module:
         and any(ast.unparse(base).rsplit(".", 1)[-1] == "TestCase" for base in node.bases)
         for node in nodes
     )
-    module = Module(path.as_posix(), name, lines, branches, is_test)
-    module.symbols.append(Symbol(name, "module", "", 1 if lines else 0, len(lines)))
+    module = Module(path.as_posix(), name, len(lines), branches, is_test)
+    module.symbols.append(Symbol(name, "module", "", 1 if lines else 0, len(lines), summary(tree)))
+    module.uses = sorted({
+        (node.id if isinstance(node, ast.Name) else node.attr, node.lineno)
+        for node in nodes if isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load)
+    }, key=lambda use: (use[1], use[0]))
     Collect(module, package, decorator_starts(source)).visit(tree)
     return module
 
@@ -183,6 +196,10 @@ class Inventory:
     tracked_count: int
     modules: list[Module]
     unavailable: list[str]
+    digests: dict[str, str] = field(default_factory=dict)
+    reused: int = 0
+    parsed: int = 0
+    cache_available: bool = False
 
     @property
     def names(self) -> set[str]:
@@ -197,7 +214,7 @@ class Inventory:
         return "stdlib" if root in sys.stdlib_module_names else "external"
 
 
-def scan(cwd: Path) -> Inventory:
+def tracked_paths(cwd: Path) -> tuple[Path, int, list[PurePosixPath]]:
     root = Path(git(cwd, "rev-parse", "--show-toplevel").decode("utf-8").rstrip("\r\n"))
     entries = git(root, "ls-files", "--cached", "--stage", "-z").split(b"\0")
     tracked = {}
@@ -206,16 +223,8 @@ def scan(cwd: Path) -> Inventory:
         mode, _, stage = metadata.split()
         tracked[path] = stage == b"0" and mode in {b"100644", b"100755"}
     ignored = set(git(root, "ls-files", "--cached", "--ignored", "--exclude-standard", "-z").split(b"\0"))
-    inventory = Inventory(len(tracked), [], [])
-    for raw_path, regular in tracked.items():
-        path = PurePosixPath(raw_path.decode("utf-8", errors="surrogateescape"))
-        if not regular or raw_path in ignored or not eligible(path):
-            continue
-        try:
-            with tokenize.open(source_path(root, path)) as stream:
-                source = stream.read()
-            inventory.modules.append(parse(path, source))
-        except (OSError, ValueError, SyntaxError, tokenize.TokenError) as error:
-            reason = f"line {error.lineno}" if isinstance(error, SyntaxError) and error.lineno else ""
-            inventory.unavailable.append(f"{path} ({type(error).__name__}{' ' + reason if reason else ''})")
-    return inventory
+    paths = [
+        PurePosixPath(raw_path.decode("utf-8", errors="surrogateescape"))
+        for raw_path, regular in sorted(tracked.items()) if regular and raw_path not in ignored
+    ]
+    return root, len(tracked), [path for path in paths if eligible(path)]
